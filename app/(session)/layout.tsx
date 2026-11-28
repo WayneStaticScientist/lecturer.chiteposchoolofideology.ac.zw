@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Bell, Menu, Search, User } from "lucide-react";
+import { Menu, Search, User } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
 import LecturerSideBar from "@/components/layouts/lecturer-sidebar";
+import NotificationBell from "@/components/notifications/NotificationBell";
+import PushPermissionBanner from "@/components/notifications/PushPermissionBanner";
 import { getLecturerDashboard } from "@/services/api";
 
 export default function SessionLayout({
@@ -103,13 +105,7 @@ export default function SessionLayout({
                 className="w-64 rounded-full border-none bg-slate-100 py-2 pl-10 pr-4 text-sm transition-all focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
             </div>
-            <button
-              type="button"
-              className="relative p-2 text-slate-400 transition-colors hover:text-primary"
-            >
-              <Bell size={22} />
-              <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-secondary" />
-            </button>
+            <NotificationBell />
             <div className="hidden h-8 w-px bg-slate-200 md:block" />
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-full border border-primary/20 bg-primary/10 text-primary">
@@ -126,6 +122,10 @@ export default function SessionLayout({
             </div>
           </div>
         </header>
+        )}
+
+        {!isLiveRoom && (
+          <PushPermissionBanner />
         )}
 
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>

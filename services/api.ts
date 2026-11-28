@@ -43,8 +43,15 @@ export const getLecturerOverviewStats = async () => {
   return response.data;
 };
 
-export const getLecturerStudents = async () => {
-  const response = await api.get('/users/dashboard/students');
+export const getLecturerStudents = async (params?: {
+  page?: number;
+  limit?: number;
+  q?: string;
+  courseId?: string;
+  sortBy?: string;
+  sortDir?: "asc" | "desc";
+}) => {
+  const response = await api.get('/users/dashboard/students', { params });
   return response.data;
 };
 
@@ -59,13 +66,211 @@ export const getStudentAttendanceHeatmap = async (
   return response.data;
 };
 
+export const getLecturerStudentDetail = async (
+  studentId: string,
+  params?: { courseId?: string; year?: number },
+) => {
+  const response = await api.get(
+    `/users/lecturer/students/${studentId}/detail`,
+    { params },
+  );
+  return response.data;
+};
+
+export const getLecturerPerformanceAnalytics = async (params?: {
+  courseId?: string;
+  year?: number;
+  days?: number;
+}) => {
+  const response = await api.get('/users/lecturer/performance', { params });
+  return response.data;
+};
+
 export const getLecturerCourses = async () => {
   const response = await api.get('/courses/');
   return response.data;
 };
 
 export const deleteQuiz = async (quizId: string) => {
-  const response = await api.delete(`/topics/quizzes/${quizId}`);
+  const response = await api.delete(`/topics/quiz/${quizId}`);
+  return response.data;
+};
+
+export const updateCourse = async (
+  courseId: string,
+  data: { title?: string; code?: string; description?: string; credits?: number },
+) => {
+  const response = await api.patch(`/courses/${courseId}`, data);
+  return response.data;
+};
+
+export const updateTopic = async (
+  topicId: string,
+  data: { title?: string; description?: string },
+) => {
+  const response = await api.patch(`/topics/${topicId}`, data);
+  return response.data;
+};
+
+export const updateMaterial = async (mediaId: string, data: { title: string }) => {
+  const response = await api.patch(`/topics/media/${mediaId}`, data);
+  return response.data;
+};
+
+export const getMediaLecturerStudents = async (
+  mediaId: string,
+  params?: {
+    page?: number;
+    limit?: number;
+    q?: string;
+    status?: string;
+    sortBy?: string;
+    sortDir?: "asc" | "desc";
+  },
+) => {
+  const response = await api.get(`/topics/media/${mediaId}/lecturer-students`, {
+    params,
+  });
+  return response.data;
+};
+
+export const getQuizForLecturer = async (quizId: string) => {
+  const response = await api.get(`/topics/quiz/${quizId}/lecturer`);
+  return response.data;
+};
+
+export const updateQuiz = async (
+  quizId: string,
+  data: {
+    title?: string;
+    durationMinutes?: number;
+    shuffleQuestions?: boolean;
+    shuffleOptions?: boolean;
+    questions?: unknown[];
+  },
+) => {
+  const response = await api.patch(`/topics/quiz/${quizId}`, data);
+  return response.data;
+};
+
+export const getQuizAttemptLecturerReview = async (attemptId: string) => {
+  const response = await api.get(`/topics/quiz-attempt/${attemptId}/lecturer-review`);
+  return response.data;
+};
+
+export const resetQuizAttemptLecturer = async (attemptId: string) => {
+  const response = await api.delete(`/topics/quiz-attempt/${attemptId}/lecturer-reset`);
+  return response.data;
+};
+
+export const updateLiveSchedule = async (
+  scheduleId: string,
+  data: {
+    title?: string;
+    summary?: string;
+    startTime?: string;
+    attendanceThresholdPercent?: number;
+  },
+) => {
+  const response = await api.patch(`/live/schedule/${scheduleId}`, data);
+  return response.data;
+};
+
+export const getScheduleAttendanceRoster = async (
+  scheduleId: string,
+  params?: { q?: string; status?: string; page?: number; limit?: number },
+) => {
+  const response = await api.get(`/live/schedule/${scheduleId}/attendance`, { params });
+  return response.data;
+};
+
+export const markScheduleAttendanceManual = async (
+  scheduleId: string,
+  data: { userId: string; status: "Present" | "Absent" | "Late" },
+) => {
+  const response = await api.post(`/live/schedule/${scheduleId}/attendance`, data);
+  return response.data;
+};
+
+export const getCourseAssignments = async (courseId: string) => {
+  const response = await api.get(`/courses/${courseId}/assignments`);
+  return response.data;
+};
+
+export const createCourseAssignment = async (
+  courseId: string,
+  data: {
+    title: string;
+    description?: string;
+    dueDate: string;
+    maxScore?: number;
+    allowFileSubmission?: boolean;
+  },
+) => {
+  const response = await api.post(`/courses/${courseId}/assignments`, data);
+  return response.data;
+};
+
+export const updateCourseAssignment = async (
+  assignmentId: string,
+  data: {
+    title?: string;
+    description?: string;
+    dueDate?: string;
+    maxScore?: number;
+    allowFileSubmission?: boolean;
+  },
+) => {
+  const response = await api.patch(`/courses/assignments/${assignmentId}`, data);
+  return response.data;
+};
+
+export const deleteCourseAssignment = async (assignmentId: string) => {
+  const response = await api.delete(`/courses/assignments/${assignmentId}`);
+  return response.data;
+};
+
+export const getAssignmentSubmissions = async (assignmentId: string) => {
+  const response = await api.get(`/courses/assignments/${assignmentId}/submissions`);
+  return response.data;
+};
+
+export const gradeAssignmentSubmission = async (
+  submissionId: string,
+  data: { score: number; feedback?: string },
+) => {
+  const response = await api.patch(`/courses/assignment-submissions/${submissionId}/grade`, data);
+  return response.data;
+};
+
+export const getCourseAnnouncements = async (courseId: string) => {
+  const response = await api.get(`/courses/${courseId}/announcements`);
+  return response.data;
+};
+
+export const createCourseAnnouncement = async (
+  courseId: string,
+  data: { title: string; message: string; pinned?: boolean },
+) => {
+  const response = await api.post(`/courses/${courseId}/announcements`, data);
+  return response.data;
+};
+
+export const updateCourseAnnouncement = async (
+  announcementId: string,
+  data: { title?: string; message?: string; pinned?: boolean },
+) => {
+  const response = await api.patch(`/courses/announcements/${announcementId}`, data);
+  return response.data;
+};
+
+export const deleteCourseAnnouncement = async (announcementId: string) => {
+  const response = await api.delete(`/courses/announcements/${announcementId}`);
+  return response.data;
+};
+
+export const getCourseGradebook = async (courseId: string) => {
+  const response = await api.get(`/courses/${courseId}/gradebook`);
   return response.data;
 };
 
@@ -94,8 +299,12 @@ export const getCourseSchedules = async (courseId: string) => {
   return response.data;
 };
 
-export const getLecturerSchedules = async () => {
-  const response = await api.get('/live/lecturer');
+export const getLecturerSchedules = async (params?: {
+  courseId?: string;
+  status?: string;
+  q?: string;
+}) => {
+  const response = await api.get('/live/lecturer', { params });
   return response.data;
 };
 
@@ -116,6 +325,108 @@ export const removeLiveParticipant = async (scheduleId: string, identity: string
 
 export const logoutUser = async () => {
   const response = await api.post('/auth/logout');
+  return response.data;
+};
+
+export const getAuthMe = async () => {
+  const response = await api.get('/auth/me');
+  return response.data;
+};
+
+export const updateMyProfile = async (data: {
+  firstName: string;
+  lastName: string;
+}) => {
+  const response = await api.patch('/auth/me/profile', data);
+  return response.data;
+};
+
+export const changeMyPassword = async (data: {
+  currentPassword: string;
+  newPassword: string;
+  revokeOtherSessions?: boolean;
+}) => {
+  const response = await api.post('/auth/change-password', data);
+  return response.data;
+};
+
+export const getMySessions = async () => {
+  const response = await api.get('/auth/sessions');
+  return response.data;
+};
+
+export const revokeMySession = async (sessionId: string) => {
+  const response = await api.delete(`/auth/sessions/${sessionId}`);
+  return response.data;
+};
+
+export const revokeOtherSessions = async () => {
+  const response = await api.post('/auth/sessions/revoke-others');
+  return response.data;
+};
+
+export const registerFcmToken = async (token: string) => {
+  const response = await api.post('/notifications/fcm-token', {
+    token,
+    portal: 'lecturer',
+  });
+  return response.data;
+};
+
+export const getMyNotifications = async (params?: {
+  page?: number;
+  limit?: number;
+  unreadOnly?: boolean;
+  category?: string;
+}) => {
+  const response = await api.get('/notifications', { params });
+  return response.data;
+};
+
+export const getNotificationDetail = async (id: string) => {
+  const response = await api.get(`/notifications/${id}`);
+  return response.data;
+};
+
+export const markNotificationRead = async (id: string) => {
+  const response = await api.patch(`/notifications/${id}/read`);
+  return response.data;
+};
+
+export const markAllNotificationsRead = async () => {
+  const response = await api.patch('/notifications/read-all');
+  return response.data;
+};
+
+export const getChatContacts = async () => {
+  const response = await api.get('/chat/contacts');
+  return response.data;
+};
+
+export const getMyChatRooms = async () => {
+  const response = await api.get('/chat/rooms');
+  return response.data;
+};
+
+export const createChatRoom = async (data: {
+  name?: string;
+  description?: string;
+  type: 'course' | 'group' | 'direct';
+  courseId?: string;
+  participantIds?: string[];
+  isCourseWide?: boolean;
+}) => {
+  const response = await api.post('/chat/rooms', data);
+  return response.data;
+};
+
+export const getRoomMessages = async (roomId: string) => {
+  const response = await api.get(`/chat/rooms/${roomId}/messages`);
+  return response.data;
+};
+
+export const sendRoomMessage = async (roomId: string, content: string) => {
+  const response = await api.post(`/chat/rooms/${roomId}/messages`, { content });
   return response.data;
 };
 

@@ -9,6 +9,7 @@ import {
   File,
   Layers,
   Loader2,
+  Pencil,
   Plus,
   Radio,
 } from "lucide-react";
@@ -19,7 +20,7 @@ import {
   ModalActions,
   ModalShell,
 } from "@/components/courses/lecturer-modals";
-import api from "@/services/api";
+import api, { updateTopic } from "@/services/api";
 
 interface TopicSummary {
   _id: string;
@@ -40,6 +41,11 @@ export default function CourseTopicsPage() {
   const [topicTitle, setTopicTitle] = useState("");
   const [topicDesc, setTopicDesc] = useState("");
   const [isSubmittingTopic, setIsSubmittingTopic] = useState(false);
+
+  const [editingTopic, setEditingTopic] = useState<TopicSummary | null>(null);
+  const [editTopicTitle, setEditTopicTitle] = useState("");
+  const [editTopicDesc, setEditTopicDesc] = useState("");
+  const [isSavingTopic, setIsSavingTopic] = useState(false);
 
   const fetchData = async () => {
     try {
@@ -96,6 +102,33 @@ export default function CourseTopicsPage() {
       toast.error("Failed to create topic");
     } finally {
       setIsSubmittingTopic(false);
+    }
+  };
+
+  const openEditTopic = (e: React.MouseEvent, topic: TopicSummary) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setEditingTopic(topic);
+    setEditTopicTitle(topic.title);
+    setEditTopicDesc(topic.description || "");
+  };
+
+  const handleSaveTopic = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTopic) return;
+    setIsSavingTopic(true);
+    try {
+      await updateTopic(editingTopic._id, {
+        title: editTopicTitle.trim(),
+        description: editTopicDesc.trim(),
+      });
+      toast.success("Topic updated");
+      setEditingTopic(null);
+      fetchData();
+    } catch {
+      toast.error("Failed to update topic");
+    } finally {
+      setIsSavingTopic(false);
     }
   };
 
@@ -168,12 +201,14 @@ export default function CourseTopicsPage() {
         ) : (
           <div className="space-y-3">
             {topics.map((topic, index) => (
-              <Link
+              <div
                 key={topic._id}
-                href={`/courses/${courseId}/topic/${topic._id}`}
-                className="group flex items-start justify-between gap-4 rounded-2xl border border-slate-200 p-5 transition-all hover:border-primary/30 hover:shadow-md md:p-6"
+                className="group flex items-start justify-between gap-3 rounded-2xl border border-slate-200 p-5 transition-all hover:border-primary/30 hover:shadow-md md:p-6"
               >
-                <div className="min-w-0 flex-1">
+                <Link
+                  href={`/courses/${courseId}/topic/${topic._id}`}
+                  className="min-w-0 flex-1"
+                >
                   <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
                     Topic {index + 1}
                   </span>
@@ -185,12 +220,24 @@ export default function CourseTopicsPage() {
                       {topic.description}
                     </p>
                   )}
+                </Link>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={(e) => openEditTopic(e, topic)}
+                    title="Edit topic"
+                    className="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 hover:border-primary/40 hover:text-primary"
+                  >
+                    <Pencil size={15} />
+                  </button>
+                  <Link href={`/courses/${courseId}/topic/${topic._id}`}>
+                    <ChevronRight
+                      className="text-slate-300 transition-colors group-hover:text-primary"
+                      size={22}
+                    />
+                  </Link>
                 </div>
-                <ChevronRight
-                  className="mt-2 shrink-0 text-slate-300 transition-colors group-hover:text-primary"
-                  size={22}
-                />
-              </Link>
+              </div>
             ))}
           </div>
         )}
@@ -228,6 +275,42 @@ export default function CourseTopicsPage() {
               onCancel={() => setIsTopicModalOpen(false)}
               submitLabel="Save topic"
               loading={isSubmittingTopic}
+            />
+          </form>
+        </ModalShell>
+      )}
+
+      {editingTopic && (
+        <ModalShell onClose={() => !isSavingTopic && setEditingTopic(null)}>
+          <h2 className="text-xl font-bold text-slate-800">Edit topic</h2>
+          <form onSubmit={handleSaveTopic} className="mt-6 space-y-4">
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-slate-700">
+                Title
+              </label>
+              <input
+                required
+                type="text"
+                value={editTopicTitle}
+                onChange={(e) => setEditTopicTitle(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-slate-700">
+                Description
+              </label>
+              <textarea
+                rows={3}
+                value={editTopicDesc}
+                onChange={(e) => setEditTopicDesc(e.target.value)}
+                className={`${inputClass} resize-none`}
+              />
+            </div>
+            <ModalActions
+              onCancel={() => setEditingTopic(null)}
+              submitLabel="Save changes"
+              loading={isSavingTopic}
             />
           </form>
         </ModalShell>

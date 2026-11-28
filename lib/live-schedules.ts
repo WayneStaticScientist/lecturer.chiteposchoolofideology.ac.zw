@@ -4,6 +4,7 @@ export type CourseLiveSchedule = {
   summary?: string;
   startTime: string;
   status: "scheduled" | "live" | "completed";
+  attendanceThresholdPercent?: number;
 };
 
 export type ScheduleBucket = "live" | "upcoming" | "past";

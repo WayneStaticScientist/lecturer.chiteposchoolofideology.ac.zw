@@ -5,16 +5,25 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
+  BarChart3,
   BrainCircuit,
+  CheckCircle2,
+  Clock,
+  Download,
   ExternalLink,
+  Eye,
   File,
   FileText,
   Loader2,
   Mic,
+  Pencil,
   PlayCircle,
   Plus,
+  RotateCcw,
   UploadCloud,
   Users,
+  X,
+  XCircle,
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
@@ -29,16 +38,32 @@ import {
   isNoteMedia,
   isTutorialMedia,
 } from "@/lib/media-helpers";
-import { getTopicLecturerOverview } from "@/services/api";
-import api from "@/services/api";
+import api, {
+  getQuizAttemptLecturerReview,
+  getTopicLecturerOverview,
+  resetQuizAttemptLecturer,
+  updateMaterial,
+  updateTopic,
+} from "@/services/api";
 
 type TopicTab = "materials" | "quizzes" | "submissions";
+
+interface MediaAnalytics {
+  readCount: number;
+  completedCount: number;
+  downloadedCount: number;
+  totalDownloadCount: number;
+  totalTimeSpentSeconds: number;
+  avgTimeSpentSeconds: number;
+  totalStudents: number;
+}
 
 interface MediaItem {
   _id: string;
   title: string;
   type: string;
   url: string;
+  analytics?: MediaAnalytics;
 }
 
 interface QuizItem {
@@ -49,6 +74,7 @@ interface QuizItem {
 }
 
 interface AttemptUser {
+  _id?: string;
   firstName?: string;
   lastName?: string;
   email?: string;
@@ -70,7 +96,32 @@ interface QuizAttemptRow {
   quizId?: AttemptQuiz | null;
 }
 
-function formatDate(iso?: string) {
+interface AttemptReviewPayload {
+  _id: string;
+  status: string;
+  score: number;
+  totalQuestions: number;
+  startedAt?: string;
+  completedAt?: string | null;
+  quizTitle: string;
+  student: {
+    _id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    nationalId?: string;
+  };
+  questions: {
+    _id: string;
+    questionText: string;
+    selectedOptionId: string | null;
+    correctOptionId: string | null;
+    isCorrect: boolean;
+    options: { _id: string; text: string; isCorrect: boolean }[];
+  }[];
+}
+
+function formatDate(iso?: string | null) {
   if (!iso) return "—";
   return new Date(iso).toLocaleString(undefined, {
     month: "short",
@@ -79,6 +130,17 @@ function formatDate(iso?: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function formatDuration(seconds?: number | null) {
+  const s = Math.max(0, Math.floor(seconds ?? 0));
+  if (s === 0) return "0s";
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  if (mins > 0) return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+  return `${secs}s`;
 }
 
 function studentName(user?: AttemptUser | null) {
@@ -113,6 +175,19 @@ export default function LecturerTopicDetailPage() {
   const [mediaTitle, setMediaTitle] = useState("");
   const [isSubmittingMedia, setIsSubmittingMedia] = useState(false);
 
+  const [editingTopic, setEditingTopic] = useState(false);
+  const [topicForm, setTopicForm] = useState({ title: "", description: "" });
+  const [savingTopic, setSavingTopic] = useState(false);
+
+  const [renamingMedia, setRenamingMedia] = useState<MediaItem | null>(null);
+  const [renameTitle, setRenameTitle] = useState("");
+  const [savingMediaName, setSavingMediaName] = useState(false);
+
+  const [reviewAttempt, setReviewAttempt] = useState<AttemptReviewPayload | null>(
+    null,
+  );
+  const [loadingReview, setLoadingReview] = useState(false);
+
   const load = async () => {
     try {
       setLoading(true);
@@ -136,7 +211,7 @@ export default function LecturerTopicDetailPage() {
   };
 
   useEffect(() => {
-    if (topicId) load();
+    if (topicId) void load();
   }, [topicId]);
 
   const notes = useMemo(
@@ -168,11 +243,71 @@ export default function LecturerTopicDetailPage() {
       setIsMediaModalOpen(false);
       setMediaFile(null);
       setMediaTitle("");
-      load();
+      void load();
     } catch {
       toast.error("Failed to upload media");
     } finally {
       setIsSubmittingMedia(false);
+    }
+  };
+
+  const handleSaveTopic = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTopic(true);
+    try {
+      const res = await updateTopic(topicId, {
+        title: topicForm.title.trim(),
+        description: topicForm.description.trim(),
+      });
+      if (res.topic) setTopic(res.topic);
+      toast.success("Topic updated");
+      setEditingTopic(false);
+    } catch {
+      toast.error("Failed to update topic");
+    } finally {
+      setSavingTopic(false);
+    }
+  };
+
+  const handleSaveMediaRename = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renamingMedia) return;
+    setSavingMediaName(true);
+    try {
+      await updateMaterial(renamingMedia._id, { title: renameTitle.trim() });
+      toast.success("Material renamed");
+      setRenamingMedia(null);
+      void load();
+    } catch {
+      toast.error("Failed to rename material");
+    } finally {
+      setSavingMediaName(false);
+    }
+  };
+
+  const openAttemptReview = async (attemptId: string) => {
+    setLoadingReview(true);
+    setReviewAttempt(null);
+    try {
+      const res = await getQuizAttemptLecturerReview(attemptId);
+      setReviewAttempt(res.data);
+    } catch {
+      toast.error("Failed to load quiz attempt review");
+    } finally {
+      setLoadingReview(false);
+    }
+  };
+
+  const handleResetAttempt = async (attemptId: string) => {
+    if (!confirm("Reset this attempt? The student will be allowed to retake this quiz.")) {
+      return;
+    }
+    try {
+      await resetQuizAttemptLecturer(attemptId);
+      toast.success("Attempt reset");
+      void load();
+    } catch {
+      toast.error("Failed to reset attempt");
     }
   };
 
@@ -181,7 +316,7 @@ export default function LecturerTopicDetailPage() {
     try {
       await api.delete(`/topics/media/${mediaId}`);
       toast.success("Media deleted");
-      load();
+      void load();
     } catch {
       toast.error("Failed to delete media");
     }
@@ -192,7 +327,7 @@ export default function LecturerTopicDetailPage() {
     try {
       await api.delete(`/topics/quiz/${quizId}`);
       toast.success("Quiz deleted");
-      load();
+      void load();
     } catch {
       toast.error("Failed to delete quiz");
     }
@@ -233,12 +368,31 @@ export default function LecturerTopicDetailPage() {
       </Link>
 
       <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
-        <h2 className="text-2xl font-bold text-slate-800">{topic.title}</h2>
-        {topic.description && (
-          <p className="mt-3 text-sm leading-relaxed text-slate-600">
-            {topic.description}
-          </p>
-        )}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-2xl font-bold text-slate-800">{topic.title}</h2>
+            {topic.description && (
+              <p className="mt-3 text-sm leading-relaxed text-slate-600">
+                {topic.description}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setTopicForm({
+                title: topic.title,
+                description: topic.description ?? "",
+              });
+              setEditingTopic(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-primary/40 hover:text-primary"
+          >
+            <Pencil size={13} />
+            Edit topic
+          </button>
+        </div>
+
         <div className="mt-5 flex flex-wrap gap-3 text-sm">
           <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold text-slate-600">
             {notes.length} notes / readings
@@ -276,7 +430,7 @@ export default function LecturerTopicDetailPage() {
         <section className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-slate-500">
-              Notes, readings, videos, and audio for this topic.
+              Notes, readings, videos, and audio with student download and reading analytics.
             </p>
             <button
               type="button"
@@ -288,27 +442,163 @@ export default function LecturerTopicDetailPage() {
             </button>
           </div>
 
+          {media.length > 0 && (() => {
+            const totalStudents = media[0]?.analytics?.totalStudents ?? 0;
+            const totalDownloads = media.reduce(
+              (s, m) => s + (m.analytics?.totalDownloadCount ?? 0),
+              0,
+            );
+            const totalTime = media.reduce(
+              (s, m) => s + (m.analytics?.totalTimeSpentSeconds ?? 0),
+              0,
+            );
+            const avgReadPct =
+              totalStudents > 0
+                ? Math.round(
+                    media.reduce(
+                      (s, m) =>
+                        s + ((m.analytics?.readCount ?? 0) / totalStudents) * 100,
+                      0,
+                    ) / media.length,
+                  )
+                : 0;
+            const totalCompletions = media.reduce(
+              (s, m) => s + (m.analytics?.completedCount ?? 0),
+              0,
+            );
+
+            return (
+              <div className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Topic Materials
+                    </p>
+                    <p className="mt-1.5 text-2xl font-bold text-slate-800">
+                      {media.length}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {notes.length} notes · {tutorials.length} tutorials
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Avg. Read Rate
+                    </p>
+                    <p className="mt-1.5 text-2xl font-bold text-primary">
+                      {avgReadPct}%
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {totalCompletions} total completions
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Total Downloads
+                    </p>
+                    <p className="mt-1.5 text-2xl font-bold text-sky-600">
+                      {totalDownloads}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Recorded across {totalStudents} students
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Total Study Time
+                    </p>
+                    <p className="mt-1.5 text-2xl font-bold text-slate-800">
+                      {formatDuration(totalTime)}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Cumulative reading & watching
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h3 className="text-sm font-bold text-slate-800">
+                    Material Engagement Overview
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Click any material below or &ldquo;Progress & charts&rdquo; for pie charts and paginated student progress.
+                  </p>
+                  <div className="mt-4 space-y-3">
+                    {media.map((m) => {
+                      const read = m.analytics?.readCount ?? 0;
+                      const tot = m.analytics?.totalStudents ?? 0;
+                      const pct = tot > 0 ? Math.round((read / tot) * 100) : 0;
+                      return (
+                        <Link
+                          key={m._id}
+                          href={`/courses/${courseId}/topic/${topicId}/materials/${m._id}`}
+                          className="block rounded-xl p-2 transition-colors hover:bg-slate-50"
+                        >
+                          <div className="mb-1 flex items-center justify-between text-xs">
+                            <span className="truncate font-semibold text-slate-700">
+                              {m.title}
+                            </span>
+                            <span className="shrink-0 font-bold text-slate-700">
+                              {read}/{tot} read ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-full rounded-full bg-primary transition-all duration-500"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           <MaterialGroup
             title="Notes & readings"
             empty="No notes or PDFs uploaded yet."
             items={notes}
+            courseId={courseId}
+            topicId={topicId}
             icon={FileText}
             onDelete={handleDeleteMedia}
+            onRename={(m) => {
+              setRenamingMedia(m);
+              setRenameTitle(m.title);
+            }}
           />
           <MaterialGroup
             title="Tutorials (video & audio)"
             empty="No tutorials uploaded yet."
             items={tutorials}
+            courseId={courseId}
+            topicId={topicId}
             icon={PlayCircle}
             onDelete={handleDeleteMedia}
+            onRename={(m) => {
+              setRenamingMedia(m);
+              setRenameTitle(m.title);
+            }}
           />
           {otherMedia.length > 0 && (
             <MaterialGroup
               title="Other files"
               empty=""
               items={otherMedia}
+              courseId={courseId}
+              topicId={topicId}
               icon={File}
               onDelete={handleDeleteMedia}
+              onRename={(m) => {
+                setRenamingMedia(m);
+                setRenameTitle(m.title);
+              }}
             />
           )}
         </section>
@@ -356,13 +646,22 @@ export default function LecturerTopicDetailPage() {
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteQuiz(q._id)}
-                    className="text-xs font-bold text-secondary hover:underline"
-                  >
-                    Delete
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <Link
+                      href={`/courses/${courseId}/topic/${topicId}/quiz/${q._id}/edit`}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+                    >
+                      <Pencil size={13} />
+                      Edit
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteQuiz(q._id)}
+                      className="text-xs font-bold text-secondary hover:underline"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -371,7 +670,7 @@ export default function LecturerTopicDetailPage() {
       )}
 
       {tab === "submissions" && (
-        <section className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-6 py-5 md:px-8">
             <h3 className="flex items-center gap-2 text-lg font-bold text-slate-800">
               <Users size={20} className="text-primary" />
@@ -389,20 +688,20 @@ export default function LecturerTopicDetailPage() {
           ) : (
             <>
               <div className="hidden border-b border-slate-100 bg-slate-50/80 px-8 py-3 md:grid md:grid-cols-12 md:gap-4">
-                <div className="col-span-4 text-xs font-bold uppercase tracking-wider text-slate-400">
+                <div className="col-span-3 text-xs font-bold uppercase tracking-wider text-slate-400">
                   Student
                 </div>
                 <div className="col-span-3 text-xs font-bold uppercase tracking-wider text-slate-400">
                   Quiz
                 </div>
                 <div className="col-span-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Status
+                  Status / Score
                 </div>
                 <div className="col-span-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Score
-                </div>
-                <div className="col-span-1 text-right text-xs font-bold uppercase tracking-wider text-slate-400">
                   Date
+                </div>
+                <div className="col-span-2 text-right text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Actions
                 </div>
               </div>
               <ul className="divide-y divide-slate-100">
@@ -414,16 +713,32 @@ export default function LecturerTopicDetailPage() {
                   return (
                     <li
                       key={row._id}
-                      className="px-6 py-4 md:px-8 md:py-5 hover:bg-slate-50/80"
+                      className="px-6 py-4 hover:bg-slate-50/80 md:px-8 md:py-5"
                     >
                       <div className="md:grid md:grid-cols-12 md:items-center md:gap-4">
-                        <div className="md:col-span-4">
-                          <p className="font-semibold text-slate-800">
-                            {studentName(row.userId)}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {row.userId?.email}
-                          </p>
+                        <div className="md:col-span-3">
+                          {row.userId?._id ? (
+                            <Link
+                              href={`/students/${row.userId._id}?courseId=${courseId}`}
+                              className="group block"
+                            >
+                              <p className="font-semibold text-slate-800 group-hover:text-primary group-hover:underline">
+                                {studentName(row.userId)}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                {row.userId?.email}
+                              </p>
+                            </Link>
+                          ) : (
+                            <>
+                              <p className="font-semibold text-slate-800">
+                                {studentName(row.userId)}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                {row.userId?.email}
+                              </p>
+                            </>
+                          )}
                         </div>
                         <div className="mt-2 text-sm text-slate-700 md:col-span-3 md:mt-0">
                           {row.quizId?.title || "Quiz"}
@@ -437,21 +752,31 @@ export default function LecturerTopicDetailPage() {
                             }`}
                           >
                             {row.status === "completed"
-                              ? "Completed"
+                              ? `${pct}% (${row.score}/${row.totalQuestions})`
                               : "In progress"}
                           </span>
                         </div>
-                        <div className="mt-2 text-sm font-bold text-slate-800 md:col-span-2 md:mt-0">
-                          {row.status === "completed" ? (
-                            <>
-                              {pct}% ({row.score}/{row.totalQuestions})
-                            </>
-                          ) : (
-                            "—"
-                          )}
-                        </div>
-                        <div className="mt-2 text-xs text-slate-500 md:col-span-1 md:mt-0 md:text-right">
+                        <div className="mt-2 text-xs text-slate-500 md:col-span-2 md:mt-0">
                           {formatDate(row.completedAt || row.startedAt)}
+                        </div>
+                        <div className="mt-3 flex flex-wrap items-center justify-end gap-2 md:col-span-2 md:mt-0">
+                          <button
+                            type="button"
+                            onClick={() => void openAttemptReview(row._id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-primary/40 hover:text-primary"
+                          >
+                            <Eye size={12} />
+                            Answers
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleResetAttempt(row._id)}
+                            title="Allow student to retake quiz"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-600 hover:border-rose-300 hover:bg-rose-50"
+                          >
+                            <RotateCcw size={12} />
+                            Reset
+                          </button>
                         </div>
                       </div>
                     </li>
@@ -507,6 +832,172 @@ export default function LecturerTopicDetailPage() {
           </form>
         </ModalShell>
       )}
+
+      {editingTopic && (
+        <ModalShell onClose={() => !savingTopic && setEditingTopic(false)}>
+          <h2 className="text-xl font-bold text-slate-800">Edit topic</h2>
+          <form onSubmit={handleSaveTopic} className="mt-6 space-y-4">
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-slate-700">
+                Title
+              </label>
+              <input
+                required
+                value={topicForm.title}
+                onChange={(e) =>
+                  setTopicForm((f) => ({ ...f, title: e.target.value }))
+                }
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-slate-700">
+                Description
+              </label>
+              <textarea
+                rows={3}
+                value={topicForm.description}
+                onChange={(e) =>
+                  setTopicForm((f) => ({ ...f, description: e.target.value }))
+                }
+                className={`${inputClass} resize-none`}
+              />
+            </div>
+            <ModalActions
+              onCancel={() => setEditingTopic(false)}
+              submitLabel="Save changes"
+              loading={savingTopic}
+            />
+          </form>
+        </ModalShell>
+      )}
+
+      {renamingMedia && (
+        <ModalShell onClose={() => !savingMediaName && setRenamingMedia(null)}>
+          <h2 className="text-xl font-bold text-slate-800">Rename material</h2>
+          <form onSubmit={handleSaveMediaRename} className="mt-6 space-y-4">
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-slate-700">
+                Material title
+              </label>
+              <input
+                required
+                value={renameTitle}
+                onChange={(e) => setRenameTitle(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <ModalActions
+              onCancel={() => setRenamingMedia(null)}
+              submitLabel="Save title"
+              loading={savingMediaName}
+            />
+          </form>
+        </ModalShell>
+      )}
+
+      {/* Quiz Attempt Answer Inspection Modal */}
+      {(loadingReview || reviewAttempt) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+            onClick={() => !loadingReview && setReviewAttempt(null)}
+            role="presentation"
+          />
+          <div className="relative flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-800">
+                  {reviewAttempt
+                    ? `${reviewAttempt.quizTitle} — ${[
+                        reviewAttempt.student.firstName,
+                        reviewAttempt.student.lastName,
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || reviewAttempt.student.email}`
+                    : "Loading attempt..."}
+                </h2>
+                {reviewAttempt && (
+                  <p className="text-xs text-slate-500">
+                    Score: {reviewAttempt.score}/{reviewAttempt.totalQuestions} ·{" "}
+                    {reviewAttempt.status}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewAttempt(null)}
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6">
+              {loadingReview ? (
+                <div className="flex justify-center py-12">
+                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                </div>
+              ) : (
+                reviewAttempt && (
+                  <div className="space-y-4">
+                    {reviewAttempt.questions.map((q, idx) => (
+                      <div
+                        key={q._id}
+                        className="rounded-xl border border-slate-200 p-4"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-semibold text-slate-800">
+                            {idx + 1}. {q.questionText}
+                          </p>
+                          {q.isCorrect ? (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">
+                              <CheckCircle2 size={12} />
+                              Correct
+                            </span>
+                          ) : (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-bold text-rose-700">
+                              <XCircle size={12} />
+                              Incorrect
+                            </span>
+                          )}
+                        </div>
+                        <ul className="mt-3 space-y-1.5 text-sm">
+                          {q.options.map((opt) => {
+                            const selected = opt._id === q.selectedOptionId;
+                            return (
+                              <li
+                                key={opt._id}
+                                className={`flex items-center justify-between rounded-lg border px-3 py-2 ${
+                                  opt.isCorrect
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                                    : selected
+                                      ? "border-rose-200 bg-rose-50 text-rose-900"
+                                      : "border-slate-100 bg-slate-50 text-slate-600"
+                                }`}
+                              >
+                                <span>{opt.text}</span>
+                                <span className="text-[11px] font-bold uppercase">
+                                  {opt.isCorrect
+                                    ? selected
+                                      ? "Selected · Correct"
+                                      : "Correct answer"
+                                    : selected
+                                      ? "Student choice"
+                                      : ""}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                )
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -515,14 +1006,20 @@ function MaterialGroup({
   title,
   empty,
   items,
+  courseId,
+  topicId,
   icon: Icon,
   onDelete,
+  onRename,
 }: {
   title: string;
   empty: string;
   items: MediaItem[];
+  courseId: string;
+  topicId: string;
   icon: LucideIcon;
   onDelete: (id: string) => void;
+  onRename: (item: MediaItem) => void;
 }) {
   if (items.length === 0 && !empty) return null;
 
@@ -532,12 +1029,13 @@ function MaterialGroup({
       {items.length === 0 ? (
         <p className="text-sm text-slate-500">{empty}</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-2.5">
           {items.map((m) => {
             const isVideo = m.type === "video";
             const isAudio = m.type === "voice";
             const RowIcon = isVideo ? PlayCircle : isAudio ? Mic : Icon;
             const href = getAssetUrl(m.url);
+            const stats = m.analytics;
             return (
               <li
                 key={m._id}
@@ -549,12 +1047,43 @@ function MaterialGroup({
                     <p className="truncate font-medium text-slate-800">
                       {m.title}
                     </p>
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                      {m.type}
-                    </p>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                      <span className="font-bold uppercase tracking-wide text-slate-400">
+                        {m.type}
+                      </span>
+                      {stats && (
+                        <>
+                          <span>
+                            · {stats.readCount}/{stats.totalStudents} read
+                          </span>
+                          <span>· {stats.downloadedCount} downloaded</span>
+                          {stats.avgTimeSpentSeconds > 0 && (
+                            <span className="inline-flex items-center gap-1">
+                              · <Clock size={10} /> avg{" "}
+                              {formatDuration(stats.avgTimeSpentSeconds)}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-3">
+                <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                  <Link
+                    href={`/courses/${courseId}/topic/${topicId}/materials/${m._id}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-primary/40 hover:text-primary"
+                  >
+                    <BarChart3 size={13} />
+                    Progress & charts
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => onRename(m)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-primary"
+                  >
+                    <Pencil size={12} />
+                    Rename
+                  </button>
                   <a
                     href={href}
                     target="_blank"
@@ -562,7 +1091,7 @@ function MaterialGroup({
                     className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
                   >
                     Open
-                    <ExternalLink size={14} />
+                    <ExternalLink size={13} />
                   </a>
                   <button
                     type="button"

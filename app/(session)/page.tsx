@@ -228,7 +228,10 @@ export default function LecturerDashboard() {
             },
             {
               label: "Avg. quiz score",
-              value: `${stats.averageScorePercentage}%`,
+              value:
+                stats.totalStudentsAttempted > 0
+                  ? `${stats.averageScorePercentage}%`
+                  : "—",
               icon: TrendingUp,
             },
           ].map((item) => {

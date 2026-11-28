@@ -1,234 +1,852 @@
 "use client";
-import React, { useState, useEffect } from "react";
-import { Loader2, Radio, Calendar, PlayCircle, Plus, X } from "lucide-react";
-import api, { getLecturerSchedules, createLiveSchedule } from "@/services/api";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import {
+  BarChart3,
+  Calendar,
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  Loader2,
+  Pencil,
+  Plus,
+  Radio,
+  Search,
+  TrendingUp,
+  Users,
+  Video,
+} from "lucide-react";
 import { toast } from "react-hot-toast";
 
+import {
+  DonutPieChart,
+  HorizontalDistributionBars,
+  type PieSegment,
+} from "@/components/courses/MaterialAnalyticsCharts";
+import {
+  MultiSeriesLineChart,
+  type LineSeries,
+} from "@/components/courses/PerformanceCharts";
+import {
+  inputClass,
+  ModalActions,
+  ModalShell,
+} from "@/components/courses/lecturer-modals";
+import ScheduleAttendanceModal, {
+  formatDuration,
+} from "@/components/schedules/ScheduleAttendanceModal";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import {
+  bucketOf,
+  formatSessionDate,
+  type LiveSessionFilter,
+} from "@/lib/live-schedules";
+import api, {
+  createLiveSchedule,
+  getLecturerSchedules,
+  updateLiveSchedule,
+} from "@/services/api";
+
+interface CourseOption {
+  _id: string;
+  code: string;
+  title: string;
+}
+
+interface AttendanceStats {
+  totalStudents: number;
+  presentCount: number;
+  lateCount: number;
+  absentCount: number;
+  pendingCount: number;
+  watchedCount: number;
+  attendedCount: number;
+  attendanceRate: number;
+  avgWatchSeconds: number;
+  sessionDurationSeconds: number;
+}
+
+interface EnrichedSchedule {
+  _id: string;
+  title: string;
+  summary?: string;
+  startTime: string;
+  endedAt?: string;
+  status: "scheduled" | "live" | "completed";
+  attendanceThresholdPercent?: number;
+  courseId?: { _id: string; code?: string; title?: string } | null;
+  attendanceStats: AttendanceStats;
+}
+
+interface LecturerSchedulesSummary {
+  totalSchedules: number;
+  liveCount: number;
+  upcomingCount: number;
+  pastCount: number;
+  totalStudents: number;
+  overallAttendanceRate: number;
+  avgWatchSeconds: number;
+  totalAttendedRecords: number;
+}
+
+interface TrendPoint {
+  scheduleId: string;
+  label: string;
+  title: string;
+  courseCode: string;
+  status: string;
+  attendanceRate: number;
+  presentCount: number;
+  lateCount: number;
+  watchedCount: number;
+}
+
+interface CourseAttendanceBar {
+  courseId: string;
+  code: string;
+  title: string;
+  sessionsCount: number;
+  attendanceRate: number;
+  attendedCount: number;
+}
+
+interface LecturerSchedulesCharts {
+  attendanceTrend: TrendPoint[];
+  overallAttendanceBreakdown: PieSegment[];
+  scheduleStatusBreakdown: PieSegment[];
+  courseAttendance: CourseAttendanceBar[];
+}
+
+type SortKey = "newest" | "oldest" | "highest_attendance" | "lowest_attendance";
+
+function toLocalDatetimeValue(iso?: string) {
+  const d = iso ? new Date(iso) : new Date(Date.now() + 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours(),
+  )}:${pad(d.getMinutes())}`;
+}
+
 export default function LecturerSchedulesPage() {
-    const [schedules, setSchedules] = useState<any[]>([]);
-    const [courses, setCourses] = useState<any[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
+  const [schedules, setSchedules] = useState<EnrichedSchedule[]>([]);
+  const [summary, setSummary] = useState<LecturerSchedulesSummary | null>(null);
+  const [charts, setCharts] = useState<LecturerSchedulesCharts | null>(null);
+  const [courses, setCourses] = useState<CourseOption[]>([]);
+  const [loading, setLoading] = useState(true);
 
-    const [isLiveModalOpen, setIsLiveModalOpen] = useState(false);
-    const [selectedCourse, setSelectedCourse] = useState("");
-    const [liveTitle, setLiveTitle] = useState("");
-    const [liveSummary, setLiveSummary] = useState("");
-    const [liveStartTime, setLiveStartTime] = useState("");
-    const [isSubmittingLive, setIsSubmittingLive] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearch = useDebouncedValue(searchQuery, 250);
+  const [courseFilter, setCourseFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<LiveSessionFilter>("all");
+  const [sortBy, setSortBy] = useState<SortKey>("newest");
 
-    const fetchData = async () => {
-        try {
-            setIsLoading(true);
-            const [schedulesRes, coursesRes] = await Promise.all([
-                getLecturerSchedules(),
-                api.get('/courses')
-            ]);
-            setSchedules(schedulesRes.schedules || []);
-            setCourses(coursesRes.data.courses || []);
-        } catch (error) {
-            toast.error("Failed to load schedules");
-        } finally {
-            setIsLoading(false);
-        }
-    };
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingSchedule, setEditingSchedule] =
+    useState<EnrichedSchedule | null>(null);
+  const [savingForm, setSavingForm] = useState(false);
 
-    useEffect(() => {
-        fetchData();
-    }, []);
+  const [titleInput, setTitleInput] = useState("");
+  const [summaryInput, setSummaryInput] = useState("");
+  const [courseInput, setCourseInput] = useState("");
+  const [startTimeInput, setStartTimeInput] = useState("");
+  const [thresholdInput, setThresholdInput] = useState("50");
 
-    const handleCreateSchedule = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!selectedCourse) {
-            toast.error("Please select a course");
-            return;
-        }
-        setIsSubmittingLive(true);
-        try {
-            await createLiveSchedule({
-                courseId: selectedCourse,
-                title: liveTitle,
-                summary: liveSummary,
-                startTime: new Date(liveStartTime).toISOString()
-            });
-            toast.success("Live lecture scheduled!");
-            setIsLiveModalOpen(false);
-            setLiveTitle("");
-            setLiveSummary("");
-            setLiveStartTime("");
-            setSelectedCourse("");
-            fetchData();
-        } catch (error) {
-            toast.error("Failed to schedule lecture");
-        } finally {
-            setIsSubmittingLive(false);
-        }
-    };
+  const [analyticsScheduleId, setAnalyticsScheduleId] = useState<string | null>(
+    null,
+  );
 
-    if (isLoading) {
+  const loadCourses = useCallback(async () => {
+    try {
+      const res = await api.get("/courses");
+      const list: CourseOption[] = res.data?.courses ?? [];
+      setCourses(list);
+      if (list.length > 0 && !courseInput) {
+        setCourseInput(list[0]._id);
+      }
+    } catch {
+      /* course list fallback handled cleanly */
+    }
+  }, [courseInput]);
+
+  const loadSchedules = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await getLecturerSchedules({
+        courseId: courseFilter !== "all" ? courseFilter : undefined,
+        q: debouncedSearch || undefined,
+      });
+      setSchedules(data.schedules ?? []);
+      setSummary(data.summary ?? null);
+      setCharts(data.charts ?? null);
+    } catch {
+      toast.error("Failed to load live schedules");
+    } finally {
+      setLoading(false);
+    }
+  }, [courseFilter, debouncedSearch]);
+
+  useEffect(() => {
+    void loadCourses();
+  }, [loadCourses]);
+
+  useEffect(() => {
+    void loadSchedules();
+  }, [loadSchedules]);
+
+  const countsByBucket = useMemo(() => {
+    const nowMs = Date.now();
+    let live = 0;
+    let upcoming = 0;
+    let past = 0;
+    for (const s of schedules) {
+      const b = bucketOf(s, nowMs);
+      if (b === "live") live += 1;
+      else if (b === "upcoming") upcoming += 1;
+      else past += 1;
+    }
+    return { all: schedules.length, live, upcoming, past };
+  }, [schedules]);
+
+  const filteredSchedules = useMemo(() => {
+    const nowMs = Date.now();
+    const list = schedules.filter((s) => {
+      if (statusFilter === "all") return true;
+      return bucketOf(s, nowMs) === statusFilter;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === "oldest") {
+        return new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
+      }
+      if (sortBy === "highest_attendance") {
         return (
-            <div className="flex-1 flex justify-center items-center h-screen bg-slate-50">
-                <Loader2 size={40} className="text-emerald-500 animate-spin" />
-            </div>
+          (b.attendanceStats?.attendanceRate ?? 0) -
+          (a.attendanceStats?.attendanceRate ?? 0)
         );
+      }
+      if (sortBy === "lowest_attendance") {
+        return (
+          (a.attendanceStats?.attendanceRate ?? 0) -
+          (b.attendanceStats?.attendanceRate ?? 0)
+        );
+      }
+      return new Date(b.startTime).getTime() - new Date(a.startTime).getTime();
+    });
+  }, [schedules, statusFilter, sortBy]);
+
+  const trendChartData = useMemo(() => {
+    const pts = charts?.attendanceTrend ?? [];
+    const totalStudents = summary?.totalStudents ?? 0;
+    const labels = pts.map((p) =>
+      p.courseCode ? `${p.label} (${p.courseCode})` : p.label,
+    );
+    const series: LineSeries[] = [
+      {
+        key: "attendanceRate",
+        label: "Attendance Rate (%)",
+        color: "#10b981",
+        values: pts.map((p) => p.attendanceRate),
+      },
+      {
+        key: "viewerParticipation",
+        label: "Viewer Participation (%)",
+        color: "#0ea5e9",
+        values: pts.map((p) =>
+          totalStudents > 0
+            ? Math.min(100, Math.round((p.watchedCount / totalStudents) * 100))
+            : null,
+        ),
+      },
+    ];
+    return { labels, series };
+  }, [charts, summary]);
+
+  const courseComparisonItems = useMemo(
+    () =>
+      (charts?.courseAttendance ?? []).map((c) => ({
+        label: `${c.code} · ${c.sessionsCount} session${
+          c.sessionsCount === 1 ? "" : "s"
+        } (${c.attendanceRate}%)`,
+        count: c.attendanceRate,
+      })),
+    [charts],
+  );
+
+  const openCreateModal = () => {
+    setEditingSchedule(null);
+    setTitleInput("");
+    setSummaryInput("");
+    setCourseInput(courses[0]?._id ?? "");
+    setStartTimeInput(toLocalDatetimeValue());
+    setThresholdInput("50");
+    setShowCreateModal(true);
+  };
+
+  const openEditModal = (s: EnrichedSchedule) => {
+    setEditingSchedule(s);
+    setTitleInput(s.title);
+    setSummaryInput(s.summary ?? "");
+    setCourseInput(s.courseId?._id ?? courses[0]?._id ?? "");
+    setStartTimeInput(toLocalDatetimeValue(s.startTime));
+    setThresholdInput(String(s.attendanceThresholdPercent ?? 50));
+    setShowCreateModal(true);
+  };
+
+  const handleSaveSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!titleInput.trim() || !startTimeInput) {
+      toast.error("Please fill in title and start time");
+      return;
     }
 
-    const liveSchedules = schedules.filter(s => s.status === 'live');
-    const upcomingSchedules = schedules.filter(s => s.status === 'scheduled');
-    const pastSchedules = schedules.filter(s => s.status === 'completed');
+    const threshold = Math.min(
+      100,
+      Math.max(1, Number(thresholdInput) || 50),
+    );
+    setSavingForm(true);
+    try {
+      if (editingSchedule) {
+        await updateLiveSchedule(editingSchedule._id, {
+          title: titleInput.trim(),
+          summary: summaryInput.trim(),
+          startTime: new Date(startTimeInput).toISOString(),
+          attendanceThresholdPercent: threshold,
+        });
+        toast.success("Schedule updated");
+      } else {
+        if (!courseInput) {
+          toast.error("Please select a course");
+          setSavingForm(false);
+          return;
+        }
+        await createLiveSchedule({
+          title: titleInput.trim(),
+          summary: summaryInput.trim(),
+          courseId: courseInput,
+          startTime: new Date(startTimeInput).toISOString(),
+          attendanceThresholdPercent: threshold,
+        });
+        toast.success("Live session scheduled");
+      }
+      setShowCreateModal(false);
+      await loadSchedules();
+    } catch {
+      toast.error(
+        editingSchedule
+          ? "Failed to update schedule"
+          : "Failed to schedule broadcast",
+      );
+    } finally {
+      setSavingForm(false);
+    }
+  };
 
-    const getDurationStr = (start: string, end: string) => {
-        const diff = new Date(end).getTime() - new Date(start).getTime();
-        const minutes = Math.max(1, Math.floor(diff / 60000));
-        if (minutes < 60) return `${minutes} mins`;
-        const hours = Math.floor(minutes / 60);
-        const remMins = minutes % 60;
-        return `${hours}h ${remMins}m`;
-    };
+  return (
+    <div className="h-full flex-1 overflow-y-auto bg-slate-50 p-6 lg:p-10">
+      <div className="mx-auto max-w-7xl space-y-6 pb-16">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Schedules & Attendance Analytics
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Manage upcoming broadcasts, search past lectures, and analyse live
+            student attendance trends.
+          </p>
+        </div>
 
-    return (
-        <div className="flex-1 overflow-y-auto p-6 lg:p-10 pb-32 scroll-smooth bg-slate-50 h-full">
-            <div className="max-w-6xl mx-auto space-y-8">
-                <div className="flex justify-between items-center">
-                    <div>
-                        <h1 className="text-3xl font-bold text-slate-800">Broadcast Hub</h1>
-                        <p className="text-slate-500 mt-1">Manage your online lectures across all courses.</p>
-                    </div>
-                    <button
-                        onClick={() => setIsLiveModalOpen(true)}
-                        className="flex items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white px-5 py-3 rounded-xl font-bold transition-all shadow-lg hover:shadow-rose-500/30"
-                    >
-                        <Radio size={20} className="animate-pulse" /> Schedule Broadcast
-                    </button>
-                </div>
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary/90"
+        >
+          <Plus size={18} />
+          Schedule Broadcast
+        </button>
+      </div>
 
-                {liveSchedules.length > 0 && (
-                    <div className="space-y-4">
-                        <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-                            <span className="relative flex h-3 w-3">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                                <span className="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span>
-                            </span>
-                            Live Now
-                        </h2>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {liveSchedules.map(schedule => (
-                                <div key={schedule._id} className="bg-rose-50 border border-rose-200 rounded-2xl p-6 shadow-sm">
-                                    <div className="flex justify-between items-start mb-4">
-                                        <div>
-                                            <span className="text-xs font-bold text-rose-500 bg-rose-100 px-2 py-1 rounded-md mb-2 inline-block">
-                                                {schedule.courseId?.code}
-                                            </span>
-                                            <h3 className="font-bold text-xl text-rose-900">{schedule.title}</h3>
-                                        </div>
-                                    </div>
-                                    <p className="text-rose-700 mb-6">{schedule.summary}</p>
-                                    <Link 
-                                        href={`/courses/${schedule.courseId?._id}/live/${schedule._id}`}
-                                        className="block w-full bg-rose-600 hover:bg-rose-700 text-white text-center font-bold py-3 rounded-xl transition-colors"
-                                    >
-                                        Rejoin Broadcast
-                                    </Link>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
+      {/* Summary Stats Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-400">
+            <span>Total Broadcasts</span>
+            <Video size={16} className="text-primary" />
+          </div>
+          <p className="mt-3 text-3xl font-bold text-slate-900">
+            {summary?.totalSchedules ?? schedules.length}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {(summary?.liveCount ?? 0) > 0 ? (
+              <span className="font-semibold text-rose-600">
+                {summary?.liveCount} streaming live now
+              </span>
+            ) : (
+              "No active live stream"
+            )}
+          </p>
+        </div>
 
-                <div className="space-y-4">
-                    <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-                        <Calendar size={20} className="text-indigo-500" /> Upcoming Broadcasts
-                    </h2>
-                    {upcomingSchedules.length === 0 ? (
-                        <div className="bg-white p-8 rounded-2xl border border-dashed border-slate-300 text-center text-slate-500">
-                            No upcoming broadcasts. Schedule one above!
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {upcomingSchedules.map(schedule => (
-                                <div key={schedule._id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm hover:border-indigo-200 transition-colors group">
-                                    <span className="text-xs font-bold text-indigo-500 bg-indigo-50 px-2 py-1 rounded-md mb-2 inline-block group-hover:bg-indigo-100 transition-colors">
-                                        {schedule.courseId?.code}
-                                    </span>
-                                    <h3 className="font-bold text-lg text-slate-800 mb-1">{schedule.title}</h3>
-                                    <p className="text-slate-500 text-sm mb-4 line-clamp-2">{schedule.summary}</p>
-                                    <div className="bg-slate-50 p-3 rounded-xl mb-4 border border-slate-100 flex items-center gap-2 text-sm text-slate-700 font-medium">
-                                        <Calendar size={16} className="text-slate-400" />
-                                        {new Date(schedule.startTime).toLocaleString()}
-                                    </div>
-                                    <Link 
-                                        href={`/courses/${schedule.courseId?._id}/live/${schedule._id}`}
-                                        className="block w-full bg-slate-900 hover:bg-indigo-600 text-white text-center font-semibold py-2.5 rounded-xl transition-colors"
-                                    >
-                                        Enter Studio
-                                    </Link>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-                
-                {pastSchedules.length > 0 && (
-                    <div className="space-y-4 pt-8 border-t border-slate-200">
-                        <h2 className="text-xl font-bold text-slate-500 flex items-center gap-2">
-                            <PlayCircle size={20} /> Past Broadcasts
-                        </h2>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            {pastSchedules.map(schedule => (
-                                <div key={schedule._id} className="bg-slate-100 border border-slate-200 rounded-2xl p-5 opacity-75">
-                                    <div className="flex justify-between items-start">
-                                        <h3 className="font-bold text-slate-700">{schedule.title}</h3>
-                                        <span className="text-[10px] font-bold bg-slate-200 text-slate-500 px-2 py-1 rounded-md">{getDurationStr(schedule.startTime, schedule.updatedAt)}</span>
-                                    </div>
-                                    <p className="text-slate-500 text-xs mt-1">{schedule.courseId?.code} • {new Date(schedule.startTime).toLocaleDateString()}</p>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-400">
+            <span>Upcoming</span>
+            <CalendarClock size={16} className="text-sky-500" />
+          </div>
+          <p className="mt-3 text-3xl font-bold text-slate-900">
+            {summary?.upcomingCount ?? countsByBucket.upcoming}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">Scheduled broadcasts</p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-400">
+            <span>Past Completed</span>
+            <CheckCircle2 size={16} className="text-emerald-500" />
+          </div>
+          <p className="mt-3 text-3xl font-bold text-slate-900">
+            {summary?.pastCount ?? countsByBucket.past}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Available for attendance review
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-emerald-700">
+            <span>Attendance Rate</span>
+            <TrendingUp size={16} className="text-emerald-600" />
+          </div>
+          <p className="mt-3 text-3xl font-bold text-emerald-800">
+            {summary?.overallAttendanceRate ?? 0}%
+          </p>
+          <p className="mt-1 text-xs text-emerald-700/80">
+            {summary?.totalAttendedRecords ?? 0} total check-ins
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-400">
+            <span>Avg Watch Time</span>
+            <Clock size={16} className="text-amber-500" />
+          </div>
+          <p className="mt-3 text-3xl font-bold text-slate-900">
+            {formatDuration(summary?.avgWatchSeconds ?? 0)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Across {summary?.totalStudents ?? 0} active students
+          </p>
+        </div>
+      </div>
+
+      {/* Analytics Graphs & Pie Charts */}
+      {charts && schedules.length > 0 && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <MultiSeriesLineChart
+                title="Live Attendance Trend"
+                subtitle="Session attendance rate vs viewer participation (%) over recent broadcasts"
+                labels={trendChartData.labels}
+                series={trendChartData.series}
+                maxY={100}
+                unit="%"
+              />
             </div>
 
-            {/* Schedule Modal */}
-            {isLiveModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
-                    <div className="bg-white rounded-3xl p-8 w-full max-w-md shadow-2xl border-t-8 border-rose-500 relative">
-                        <button onClick={() => setIsLiveModalOpen(false)} className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full">
-                            <X size={20} />
-                        </button>
-                        <h2 className="text-2xl font-bold mb-6 text-slate-800 flex items-center gap-2">
-                            <Radio className="text-rose-500" /> Schedule Broadcast
-                        </h2>
-                        <form onSubmit={handleCreateSchedule} className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-semibold text-slate-700 mb-2">Select Course</label>
-                                <select required value={selectedCourse} onChange={(e) => setSelectedCourse(e.target.value)} className="w-full px-4 py-3 rounded-xl border bg-slate-50 focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none">
-                                    <option value="" disabled>Choose a course...</option>
-                                    {courses.map(c => (
-                                        <option key={c._id} value={c._id}>{c.code} - {c.title}</option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div>
-                                <label className="block text-sm font-semibold text-slate-700 mb-2">Lecture Title</label>
-                                <input required type="text" value={liveTitle} onChange={(e) => setLiveTitle(e.target.value)} className="w-full px-4 py-3 rounded-xl border bg-slate-50 focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none" placeholder="e.g. Chapter 1 Review" />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-semibold text-slate-700 mb-2">Summary / Agenda</label>
-                                <textarea required value={liveSummary} onChange={(e) => setLiveSummary(e.target.value)} rows={3} className="w-full px-4 py-3 rounded-xl border bg-slate-50 focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none resize-none" placeholder="What will be covered?" />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-semibold text-slate-700 mb-2">Start Time</label>
-                                <input required type="datetime-local" value={liveStartTime} onChange={(e) => setLiveStartTime(e.target.value)} className="w-full px-4 py-3 rounded-xl border bg-slate-50 focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none" />
-                            </div>
-                            <div className="pt-4">
-                                <button type="submit" disabled={isSubmittingLive} className="w-full bg-rose-600 hover:bg-rose-700 text-white rounded-xl py-3 font-semibold flex items-center justify-center gap-2">
-                                    {isSubmittingLive ? <Loader2 size={18} className="animate-spin" /> : "Confirm Schedule"}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+            <DonutPieChart
+              title="Overall Attendance Breakdown"
+              subtitle="Across all completed broadcasts"
+              segments={charts.overallAttendanceBreakdown}
+              centerValue={`${summary?.overallAttendanceRate ?? 0}%`}
+              centerLabel="Attended"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <DonutPieChart
+              title="Schedule Status Mix"
+              subtitle="Completed, upcoming, and live sessions"
+              segments={charts.scheduleStatusBreakdown}
+              centerValue={String(summary?.totalSchedules ?? schedules.length)}
+              centerLabel="Schedules"
+            />
+
+            <HorizontalDistributionBars
+              title="Attendance Rate by Course"
+              subtitle="Average completed lecture attendance (%) per course"
+              items={courseComparisonItems}
+              barColor="#0f766e"
+            />
+          </div>
         </div>
-    );
+      )}
+
+      {/* Search, Course Filter, Status Tabs & Sort */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative flex-1">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search live or past schedules by title, topic summary, or course..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-800 outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              value={courseFilter}
+              onChange={(e) => setCourseFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-700 outline-none focus:border-primary"
+            >
+              <option value="all">All Courses</option>
+              {courses.map((c) => (
+                <option key={c._id} value={c._id}>
+                  {c.code} — {c.title}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-700 outline-none focus:border-primary"
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="highest_attendance">Highest attendance %</option>
+              <option value="lowest_attendance">Lowest attendance %</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+          {(
+            [
+              { id: "all", label: "All", count: countsByBucket.all },
+              { id: "live", label: "Live now", count: countsByBucket.live },
+              {
+                id: "upcoming",
+                label: "Upcoming",
+                count: countsByBucket.upcoming,
+              },
+              {
+                id: "past",
+                label: "Past / Completed",
+                count: countsByBucket.past,
+              },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStatusFilter(tab.id)}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                statusFilter === tab.id
+                  ? "bg-slate-900 text-white"
+                  : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {tab.id === "live" && tab.count > 0 && (
+                <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
+              )}
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                  statusFilter === tab.id
+                    ? "bg-white/20 text-white"
+                    : "bg-slate-200/80 text-slate-600"
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Schedules List */}
+      {loading ? (
+        <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white py-16">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      ) : filteredSchedules.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+          <Calendar className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+          <p className="font-semibold text-slate-700">
+            No matching broadcast schedules found
+          </p>
+          <p className="mt-1 text-sm text-slate-400">
+            Try clearing your filters or schedule a new live lecture session.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4">
+          {filteredSchedules.map((s) => {
+            const bucket = bucketOf(s);
+            const stats = s.attendanceStats;
+            const threshold = s.attendanceThresholdPercent ?? 50;
+            const courseId = s.courseId?._id;
+            const rateColor =
+              stats.attendanceRate >= 70
+                ? "bg-emerald-500"
+                : stats.attendanceRate >= 40
+                  ? "bg-amber-500"
+                  : "bg-rose-500";
+
+            return (
+              <div
+                key={s._id}
+                className={`rounded-2xl border bg-white p-5 shadow-sm transition-all ${
+                  bucket === "live"
+                    ? "border-rose-300 bg-rose-50/20"
+                    : "border-slate-200 hover:border-primary/30"
+                }`}
+              >
+                <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                  {/* Left: Course, Title & Metadata */}
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {bucket === "live" ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+                          <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                          Live Now
+                        </span>
+                      ) : bucket === "upcoming" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sky-700">
+                          Upcoming
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                          {s.status === "completed" ? "Completed" : "Past Due"}
+                        </span>
+                      )}
+
+                      {s.courseId && (
+                        <span className="rounded-md bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
+                          {s.courseId.code} — {s.courseId.title}
+                        </span>
+                      )}
+
+                      <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                        <CalendarClock size={13} />
+                        {formatSessionDate(s.startTime)}
+                      </span>
+
+                      {stats.sessionDurationSeconds > 0 && (
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                          Duration {formatDuration(stats.sessionDurationSeconds)}
+                        </span>
+                      )}
+
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                        Threshold {threshold}%
+                      </span>
+                    </div>
+
+                    <h3 className="text-lg font-bold text-slate-900">
+                      {s.title}
+                    </h3>
+                    {s.summary && (
+                      <p className="text-sm text-slate-600 line-clamp-2">
+                        {s.summary}
+                      </p>
+                    )}
+
+                    {/* Attendance Summary Strip */}
+                    <div className="flex flex-wrap items-center gap-4 pt-2">
+                      <div className="w-52">
+                        <div className="mb-1 flex items-center justify-between text-xs">
+                          <span className="font-medium text-slate-500">
+                            Attendance ({stats.attendedCount}/{stats.totalStudents})
+                          </span>
+                          <span className="font-bold text-slate-900">
+                            {stats.attendanceRate}%
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className={`h-full rounded-full transition-all ${rateColor}`}
+                            style={{
+                              width: `${Math.min(100, stats.attendanceRate)}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="rounded-lg bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">
+                          {stats.presentCount} Present
+                        </span>
+                        <span className="rounded-lg bg-amber-50 px-2.5 py-1 font-semibold text-amber-700">
+                          {stats.lateCount} Late
+                        </span>
+                        <span className="rounded-lg bg-rose-50 px-2.5 py-1 font-semibold text-rose-700">
+                          {stats.absentCount} Absent
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-600">
+                          <Users size={12} />
+                          {stats.watchedCount} watched · avg{" "}
+                          {formatDuration(stats.avgWatchSeconds)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Actions */}
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAnalyticsScheduleId(s._id)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3.5 py-2 text-xs font-bold text-primary transition-colors hover:bg-primary/20"
+                    >
+                      <BarChart3 size={14} />
+                      Analyse Attendance
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(s)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                    >
+                      <Pencil size={13} />
+                      Edit
+                    </button>
+
+                    {courseId && s.status !== "completed" && (
+                      <Link
+                        href={`/courses/${courseId}/live/${s._id}`}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors ${
+                          bucket === "live"
+                            ? "bg-rose-600 hover:bg-rose-700"
+                            : "bg-slate-900 hover:bg-slate-800"
+                        }`}
+                      >
+                        <Radio size={14} />
+                        {bucket === "live" ? "Rejoin Studio" : "Enter Studio"}
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Session Attendance Analytics Modal */}
+      <ScheduleAttendanceModal
+        scheduleId={analyticsScheduleId}
+        onClose={() => setAnalyticsScheduleId(null)}
+        onAttendanceUpdated={() => void loadSchedules()}
+      />
+
+      {/* Schedule / Edit Modal */}
+      {showCreateModal && (
+        <ModalShell onClose={() => setShowCreateModal(false)}>
+          <div className="mb-5 pr-8">
+            <h3 className="text-xl font-bold text-slate-900">
+              {editingSchedule
+                ? "Edit Scheduled Broadcast"
+                : "Schedule Live Broadcast"}
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Set session topic, timing, and minimum attendance watch threshold.
+            </p>
+          </div>
+          <form onSubmit={handleSaveSchedule} className="space-y-4">
+            {!editingSchedule && (
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Course
+                </label>
+                <select
+                  required
+                  value={courseInput}
+                  onChange={(e) => setCourseInput(e.target.value)}
+                  className={inputClass}
+                >
+                  {courses.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.code} — {c.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">
+                Session Title
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Week 4 Seminar: Constitutional Frameworks"
+                value={titleInput}
+                onChange={(e) => setTitleInput(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">
+                Agenda / Summary
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Brief overview of what will be covered..."
+                value={summaryInput}
+                onChange={(e) => setSummaryInput(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Start Date & Time
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={startTimeInput}
+                  onChange={(e) => setStartTimeInput(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Attendance Threshold (%)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  required
+                  value={thresholdInput}
+                  onChange={(e) => setThresholdInput(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+
+            <ModalActions
+              onCancel={() => setShowCreateModal(false)}
+              loading={savingForm}
+              submitLabel={editingSchedule ? "Save Changes" : "Schedule Broadcast"}
+            />
+          </form>
+        </ModalShell>
+      )}
+      </div>
+    </div>
+  );
 }

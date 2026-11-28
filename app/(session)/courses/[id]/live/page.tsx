@@ -80,6 +80,7 @@ export default function CourseLiveLessonsPage() {
         courseId={courseId}
         schedules={schedules}
         onScheduleClick={() => setIsLiveModalOpen(true)}
+        onUpdated={() => void fetchSchedules()}
       />
 
       {isLiveModalOpen && (

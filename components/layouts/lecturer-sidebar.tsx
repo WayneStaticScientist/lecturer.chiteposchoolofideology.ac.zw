@@ -1,12 +1,15 @@
 "use client";
 
 import {
+  BarChart3,
+  Bell,
   BookOpen,
   Calendar,
   ChevronLeft,
   ChevronRight,
   Home,
   LogOut,
+  MessageSquare,
   Settings,
   Users,
   X,
@@ -127,7 +130,10 @@ export default function LecturerSideBar({
     { icon: Home, label: "Dashboard", path: "/" },
     { icon: BookOpen, label: "Courses", path: "/courses" },
     { icon: Users, label: "Students", path: "/students" },
+    { icon: BarChart3, label: "Performance", path: "/performance" },
     { icon: Calendar, label: "Schedules", path: "/schedules" },
+    { icon: MessageSquare, label: "Messages", path: "/messages" },
+    { icon: Bell, label: "Notifications", path: "/notifications" },
   ];
 
   const navigate = (itemPath: string) => {
