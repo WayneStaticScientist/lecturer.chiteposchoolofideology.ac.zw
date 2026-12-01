@@ -15,10 +15,25 @@ import { StudioStage } from "./StudioStage";
 import { StudioControlBar } from "./StudioControlBar";
 import { STUDIO_DOCK_SPACER_CLASS } from "./studio-dock-layout";
 import { ChatChannel } from "./ChatChannel";
+import { LiveMessagePopup, LivePopupItem } from "./LiveMessagePopup";
+import {
+    DEFAULT_LIVE_PREFS,
+    encodeLiveChatMessage,
+    isParticipantHost,
+    LiveChatAttachment,
+    LiveChatPreferences,
+    LiveChatReplyRef,
+    messageMentionsUser,
+    parseLiveChatMessage,
+    playMentionChime,
+    readCachedLivePreferences,
+    summarizeForReply,
+    writeCachedLivePreferences,
+} from "./live-chat-codec";
 import { ParticipantsPanel } from "./ParticipantsPanel";
 import { ConfirmModal } from "./ConfirmModal";
 
-import { removeLiveParticipant, endLiveSchedule } from "@/services/api";
+import { removeLiveParticipant, endLiveSchedule, getAuthMe, uploadLiveChatAttachment } from "@/services/api";
 
 interface ZoomStudioProps {
     courseId: string;
@@ -43,7 +58,7 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
     } = useLocalParticipant();
 
     const participants = useParticipants();
-    const { chatMessages } = useChat();
+    const { chatMessages, send } = useChat();
 
     // Studio UI state
     const [viewMode, setViewMode] = useState<"presentation" | "gallery">("presentation");
@@ -55,6 +70,9 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
 
     const [unreadCount, setUnreadCount] = useState(0);
     const prevMessagesLength = useRef(chatMessages.length);
+    const [popups, setPopups] = useState<LivePopupItem[]>([]);
+    const [chatReplyTarget, setChatReplyTarget] = useState<LiveChatReplyRef | null>(null);
+    const [livePrefs, setLivePrefs] = useState<LiveChatPreferences>(DEFAULT_LIVE_PREFS);
 
     const [isHandRaised, setIsHandRaised] = useState(false);
     const [raisedHands, setRaisedHands] = useState<Record<string, boolean>>({});
@@ -84,39 +102,185 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
         action: () => {},
     });
 
-    // Handle Unread Chat Messages
+    // Load presentation popup preferences and keep synced across tabs
+    useEffect(() => {
+        setLivePrefs(readCachedLivePreferences());
+        let mounted = true;
+        const syncPrefs = async () => {
+            try {
+                const res = await getAuthMe();
+                const serverPrefs = res?.user?.preferences as Partial<LiveChatPreferences> | undefined;
+                if (mounted && serverPrefs) {
+                    const next: LiveChatPreferences = {
+                        disableLiveChatPopupsInPresentation: Boolean(
+                            serverPrefs.disableLiveChatPopupsInPresentation,
+                        ),
+                        notifyOnLiveMentionDuringPresentation:
+                            serverPrefs.notifyOnLiveMentionDuringPresentation !== false,
+                    };
+                    setLivePrefs(next);
+                    writeCachedLivePreferences(next);
+                }
+            } catch {
+                // rely on cached prefs
+            }
+        };
+        void syncPrefs();
+        const onStorageOrFocus = () => setLivePrefs(readCachedLivePreferences());
+        window.addEventListener("storage", onStorageOrFocus);
+        window.addEventListener("focus", onStorageOrFocus);
+        return () => {
+            mounted = false;
+            window.removeEventListener("storage", onStorageOrFocus);
+            window.removeEventListener("focus", onStorageOrFocus);
+        };
+    }, []);
+
+    // Handle Unread Chat Messages & Rich Live Popups
     useEffect(() => {
         if (chatMessages.length > prevMessagesLength.current) {
             const newMessages = chatMessages.slice(prevMessagesLength.current);
-            
-            if (!isChatOpen) {
-                setUnreadCount((prev) => prev + newMessages.length);
-                
-                // Show a pop-out notification for new messages
-                newMessages.forEach((msg) => {
-                    if (msg.from?.identity !== localParticipant.identity) {
-                        toast(`💬 ${msg.from?.name || "Participant"}: ${msg.message}`, {
-                            position: "bottom-right",
-                            duration: 4000,
-                            style: {
-                                background: "#18181b",
-                                color: "#fff",
-                                border: "1px solid #27272a",
-                                borderRadius: "12px",
-                                fontSize: "13px",
-                                maxWidth: "300px"
-                            }
-                        });
+            const fromOthers = newMessages.filter(
+                (msg) => msg.from?.identity !== localParticipant.identity,
+            );
+
+            if (!isChatOpen && fromOthers.length > 0) {
+                setUnreadCount((prev) => prev + fromOthers.length);
+            }
+
+            const incomingPopups: LivePopupItem[] = [];
+            fromOthers.forEach((msg, idx) => {
+                const fallbackId = msg.id || `${msg.timestamp}_${idx}`;
+                const parsed = parseLiveChatMessage(msg.message, fallbackId);
+                const senderName = msg.from?.name || "Participant";
+                const isMentioned = messageMentionsUser(
+                    parsed,
+                    localParticipant.identity,
+                    localParticipant.name,
+                );
+
+                if (isMentioned) {
+                    playMentionChime();
+                    if (
+                        typeof window !== "undefined" &&
+                        "Notification" in window &&
+                        Notification.permission === "granted" &&
+                        document.hidden
+                    ) {
+                        try {
+                            new Notification(`${senderName} tagged you in live lecture`, {
+                                body: summarizeForReply(parsed),
+                            });
+                        } catch {
+                            // ignore notification errors
+                        }
                     }
-                });
+                }
+
+                if (isChatOpen) return;
+
+                const suppressPopup =
+                    viewMode === "presentation" &&
+                    livePrefs.disableLiveChatPopupsInPresentation &&
+                    !(isMentioned && livePrefs.notifyOnLiveMentionDuringPresentation);
+
+                if (!suppressPopup) {
+                    incomingPopups.push({
+                        popupId: `pop_${parsed.id}_${Date.now()}_${idx}`,
+                        messageId: parsed.id,
+                        senderIdentity: msg.from?.identity || "",
+                        senderName,
+                        fromHost: isParticipantHost(msg.from),
+                        timestamp: msg.timestamp || Date.now(),
+                        parsed,
+                        isMentioned,
+                    });
+                }
+            });
+
+            if (incomingPopups.length > 0) {
+                setPopups((prev) => [...prev, ...incomingPopups].slice(-3));
             }
         }
         prevMessagesLength.current = chatMessages.length;
-    }, [chatMessages, isChatOpen, localParticipant.identity]);
+    }, [
+        chatMessages,
+        isChatOpen,
+        localParticipant.identity,
+        localParticipant.name,
+        viewMode,
+        livePrefs,
+    ]);
+
+    const handleDismissPopup = useCallback((popupId: string) => {
+        setPopups((prev) => prev.filter((p) => p.popupId !== popupId));
+    }, []);
+
+    const handlePopupUpload = useCallback(
+        async (file: File) => {
+            if (!scheduleId) return null;
+            try {
+                const res = await uploadLiveChatAttachment(scheduleId, file);
+                return res.attachment;
+            } catch (err: unknown) {
+                const msg =
+                    (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+                    "Failed to upload attachment";
+                toast.error(msg);
+                return null;
+            }
+        },
+        [scheduleId],
+    );
+
+    const handlePopupQuickReply = useCallback(
+        async (
+            item: LivePopupItem,
+            replyText: string,
+            attachment?: LiveChatAttachment,
+        ) => {
+            try {
+                const payload = encodeLiveChatMessage({
+                    text: replyText,
+                    replyTo: {
+                        id: item.parsed.id,
+                        senderName: item.senderName,
+                        excerpt: summarizeForReply(item.parsed),
+                    },
+                    mentions: item.senderIdentity
+                        ? [{ identity: item.senderIdentity, name: item.senderName }]
+                        : undefined,
+                    attachment,
+                });
+                await send(payload);
+                toast.success(`Reply sent to ${item.senderName}`);
+            } catch {
+                toast.error("Failed to send reply");
+            }
+        },
+        [send],
+    );
+
+    const handleOpenChatFromPopup = useCallback((replyToItem?: LivePopupItem) => {
+        if (replyToItem) {
+            setChatReplyTarget({
+                id: replyToItem.parsed.id,
+                senderName: replyToItem.senderName,
+                excerpt: summarizeForReply(replyToItem.parsed),
+            });
+        }
+        setIsParticipantsOpen(false);
+        setUnreadCount(0);
+        setPopups([]);
+        setIsChatOpen(true);
+    }, []);
 
     const handleToggleChat = useCallback(() => {
         setIsChatOpen((prev) => {
-            if (!prev) setUnreadCount(0);
+            if (!prev) {
+                setUnreadCount(0);
+                setPopups([]);
+            }
             return !prev;
         });
         // On mobile, close participants if chat opens
@@ -401,13 +565,29 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
 
                 {/* Message Channel (Chat) Sidebar / Fullscreen */}
                 <ChatChannel
+                    scheduleId={scheduleId}
                     isOpen={isChatOpen}
                     onClose={() => setIsChatOpen(false)}
                     isFullscreen={isChatFullscreen}
                     onToggleFullscreen={() => setIsChatFullscreen((prev) => !prev)}
                     currentUserName={localParticipant.name}
+                    replyTarget={chatReplyTarget}
+                    onClearReplyTarget={() => setChatReplyTarget(null)}
+                    popupsMutedInPresentation={
+                        viewMode === "presentation" && livePrefs.disableLiveChatPopupsInPresentation
+                    }
                 />
             </div>
+
+            {/* Modern Live Message Popup Notifications */}
+            <LiveMessagePopup
+                popups={popups}
+                localUserName={localParticipant.name}
+                onDismiss={handleDismissPopup}
+                onQuickReply={handlePopupQuickReply}
+                onOpenChat={handleOpenChatFromPopup}
+                onUploadAttachment={handlePopupUpload}
+            />
 
             <div aria-hidden className={STUDIO_DOCK_SPACER_CLASS} />
 

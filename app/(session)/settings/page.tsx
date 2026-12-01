@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  BellOff,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -10,6 +11,7 @@ import {
   Laptop,
   Loader2,
   LogOut,
+  MonitorPlay,
   RefreshCw,
   Shield,
   Smartphone,
@@ -24,8 +26,15 @@ import {
   getMySessions,
   revokeMySession,
   revokeOtherSessions,
+  updateLivePreferences,
   updateMyProfile,
 } from "@/services/api";
+import {
+  DEFAULT_LIVE_PREFS,
+  LiveChatPreferences,
+  readCachedLivePreferences,
+  writeCachedLivePreferences,
+} from "@/components/live/live-chat-codec";
 
 interface UserProfile {
   _id: string;
@@ -34,6 +43,7 @@ interface UserProfile {
   lastName: string;
   role: string;
   roles: string[];
+  preferences?: Partial<LiveChatPreferences>;
   createdAt?: string | null;
 }
 
@@ -94,8 +104,12 @@ export default function LecturerSettingsPage() {
   const [revokingOthers, setRevokingOthers] = useState(false);
   const [refreshingSessions, setRefreshingSessions] = useState(false);
 
+  const [livePrefs, setLivePrefs] = useState<LiveChatPreferences>(DEFAULT_LIVE_PREFS);
+  const [savingLivePrefs, setSavingLivePrefs] = useState(false);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
+    setLivePrefs(readCachedLivePreferences());
     try {
       const [meRes, sessRes] = await Promise.all([getAuthMe(), getMySessions()]);
       const u = meRes.user as UserProfile;
@@ -104,6 +118,17 @@ export default function LecturerSettingsPage() {
         firstName: u?.firstName ?? "",
         lastName: u?.lastName ?? "",
       });
+      if (u?.preferences) {
+        const nextPrefs: LiveChatPreferences = {
+          disableLiveChatPopupsInPresentation: Boolean(
+            u.preferences.disableLiveChatPopupsInPresentation,
+          ),
+          notifyOnLiveMentionDuringPresentation:
+            u.preferences.notifyOnLiveMentionDuringPresentation !== false,
+        };
+        setLivePrefs(nextPrefs);
+        writeCachedLivePreferences(nextPrefs);
+      }
       setSessions(sessRes.sessions || []);
       setRecentEnded(sessRes.recentEnded || []);
     } catch {
@@ -146,6 +171,31 @@ export default function LecturerSettingsPage() {
       toast.error(axiosErr.response?.data?.error || "Failed to update profile");
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleToggleLivePref = async (
+    key: keyof LiveChatPreferences,
+    value: boolean,
+  ) => {
+    const previous = livePrefs;
+    const optimistic: LiveChatPreferences = { ...livePrefs, [key]: value };
+    setLivePrefs(optimistic);
+    writeCachedLivePreferences(optimistic);
+    setSavingLivePrefs(true);
+    try {
+      const res = await updateLivePreferences({ [key]: value });
+      if (res?.preferences) {
+        setLivePrefs(res.preferences);
+        writeCachedLivePreferences(res.preferences);
+      }
+      toast.success("Live presentation preferences saved");
+    } catch {
+      setLivePrefs(previous);
+      writeCachedLivePreferences(previous);
+      toast.error("Failed to update live presentation preference");
+    } finally {
+      setSavingLivePrefs(false);
     }
   };
 
@@ -318,6 +368,83 @@ export default function LecturerSettingsPage() {
               </button>
             </div>
           </form>
+        </section>
+
+        {/* Live Lecture & Presentation Settings */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                <MonitorPlay size={20} />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-slate-800">
+                  Live lecture & presentation popups
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Control floating live chat notifications during presentations.
+                </p>
+              </div>
+            </div>
+            {savingLivePrefs && <Loader2 size={16} className="animate-spin text-primary" />}
+          </div>
+
+          <div className="mt-5 space-y-4">
+            <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 cursor-pointer hover:bg-slate-50">
+              <div className="flex items-start gap-3">
+                <BellOff size={18} className="mt-0.5 shrink-0 text-slate-500" />
+                <div>
+                  <p className="text-sm font-bold text-slate-800">
+                    Disable live chat message popups during presentations
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Stops floating pop-out message cards while Presentation view is active.
+                    Unread counts remain visible on the chat button.
+                  </p>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={livePrefs.disableLiveChatPopupsInPresentation}
+                onChange={(e) =>
+                  void handleToggleLivePref(
+                    "disableLiveChatPopupsInPresentation",
+                    e.target.checked,
+                  )
+                }
+                className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-primary focus:ring-primary"
+              />
+            </label>
+
+            <label
+              className={`flex items-start justify-between gap-4 rounded-xl border p-4 transition ${
+                livePrefs.disableLiveChatPopupsInPresentation
+                  ? "border-slate-200 bg-white cursor-pointer hover:bg-slate-50"
+                  : "border-slate-100 bg-slate-50/40 opacity-60 cursor-not-allowed"
+              }`}
+            >
+              <div>
+                <p className="text-sm font-bold text-slate-800">
+                  Still show alert popup when someone @tags me
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Allows urgent mention popups to break through even when presentation popups are muted.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                disabled={!livePrefs.disableLiveChatPopupsInPresentation}
+                checked={livePrefs.notifyOnLiveMentionDuringPresentation}
+                onChange={(e) =>
+                  void handleToggleLivePref(
+                    "notifyOnLiveMentionDuringPresentation",
+                    e.target.checked,
+                  )
+                }
+                className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-primary focus:ring-primary disabled:cursor-not-allowed"
+              />
+            </label>
+          </div>
         </section>
 
         {/* Change Password */}
