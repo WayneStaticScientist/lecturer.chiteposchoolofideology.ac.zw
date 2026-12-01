@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
     useLocalParticipant,
@@ -7,7 +7,8 @@ import {
     useRoomContext,
     useChat,
 } from "@livekit/components-react";
-import { RoomEvent, DataPacket_Kind } from "livekit-client";
+import { RoomEvent } from "livekit-client";
+import { Hand, X } from "lucide-react";
 import { toast } from "react-hot-toast";
 
 import { StudioHeader } from "./StudioHeader";
@@ -407,11 +408,17 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
     }, [localParticipant, isScreenShareEnabled]);
 
     // Data messaging for hand raises & kick notices
-    const broadcastData = useCallback((payload: object) => {
+    const isHandRaisedRef = useRef(isHandRaised);
+    useEffect(() => {
+        isHandRaisedRef.current = isHandRaised;
+    }, [isHandRaised]);
+
+    const broadcastData = useCallback(async (payload: object) => {
         try {
+            if (!room?.localParticipant || room.state !== "connected") return;
             const encoder = new TextEncoder();
             const data = encoder.encode(JSON.stringify(payload));
-            room.localParticipant.publishData(data, { reliable: true });
+            await room.localParticipant.publishData(data, { reliable: true });
         } catch (err) {
             console.error("Failed to broadcast data message:", err);
         }
@@ -425,27 +432,63 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
             ...prev,
             [localParticipant.identity]: nextState,
         }));
-        broadcastData({
+        void broadcastData({
             type: "HAND_RAISE",
             identity: localParticipant.identity,
+            name: localParticipant.name || "Host",
             isRaised: nextState,
         });
         toast(nextState ? "Hand raised ✋" : "Hand lowered", { icon: nextState ? "✋" : "👌" });
-    }, [isHandRaised, localParticipant.identity, broadcastData]);
+    }, [isHandRaised, localParticipant.identity, localParticipant.name, broadcastData]);
+
+    const handleLowerParticipantHand = useCallback((targetIdentity: string) => {
+        setRaisedHands((prev) => ({ ...prev, [targetIdentity]: false }));
+        if (targetIdentity === localParticipant.identity) {
+            setIsHandRaised(false);
+        }
+        void broadcastData({ type: "HAND_LOWER", targetIdentity });
+    }, [localParticipant.identity, broadcastData]);
 
     // Listen to Room Data Messages
     useEffect(() => {
-        const handleDataReceived = (payload: Uint8Array, participant?: any) => {
+        const handleDataReceived = (
+            payload: Uint8Array,
+            participant?: { identity?: string; name?: string },
+        ) => {
             try {
                 const decoder = new TextDecoder();
                 const str = decoder.decode(payload);
                 const data = JSON.parse(str);
 
                 if (data.type === "HAND_RAISE") {
+                    const targetId = String(data.identity || participant?.identity || "");
+                    if (!targetId) return;
+                    const isRaised = Boolean(data.isRaised);
                     setRaisedHands((prev) => ({
                         ...prev,
-                        [data.identity]: data.isRaised,
+                        [targetId]: isRaised,
                     }));
+                    if (targetId !== localParticipant.identity && isRaised) {
+                        const senderName = data.name || participant?.name || "Student";
+                        playMentionChime();
+                        toast(`✋ ${senderName} raised their hand`, {
+                            duration: 6000,
+                            style: {
+                                background: "#18181b",
+                                color: "#fbbf24",
+                                border: "1px solid rgba(251, 191, 36, 0.45)",
+                                borderRadius: "12px",
+                                fontWeight: 600,
+                            },
+                        });
+                    }
+                } else if (data.type === "HAND_LOWER") {
+                    const targetId = String(data.targetIdentity || "");
+                    if (!targetId) return;
+                    setRaisedHands((prev) => ({ ...prev, [targetId]: false }));
+                    if (targetId === localParticipant.identity) {
+                        setIsHandRaised(false);
+                    }
                 } else if (data.type === "KICK_NOTICE") {
                     if (data.identity === localParticipant.identity) {
                         toast.error("You have been removed from this live lecture by the host.", {
@@ -455,16 +498,55 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
                         router.push(`/courses/${courseId}`);
                     }
                 }
-            } catch (e) {
+            } catch {
                 // Ignore non-json data
             }
         };
 
+        const handleParticipantConnected = () => {
+            if (isHandRaisedRef.current && localParticipant.identity) {
+                window.setTimeout(() => {
+                    void broadcastData({
+                        type: "HAND_RAISE",
+                        identity: localParticipant.identity,
+                        name: localParticipant.name || "Host",
+                        isRaised: true,
+                    });
+                }, 600);
+            }
+        };
+
+        const handleParticipantDisconnected = (participant?: { identity?: string }) => {
+            if (!participant?.identity) return;
+            setRaisedHands((prev) => {
+                if (!prev[participant.identity!]) return prev;
+                const copy = { ...prev };
+                delete copy[participant.identity!];
+                return copy;
+            });
+        };
+
         room.on(RoomEvent.DataReceived, handleDataReceived);
+        room.on(RoomEvent.ParticipantConnected, handleParticipantConnected);
+        room.on(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
         return () => {
             room.off(RoomEvent.DataReceived, handleDataReceived);
+            room.off(RoomEvent.ParticipantConnected, handleParticipantConnected);
+            room.off(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
         };
-    }, [room, localParticipant.identity, router, courseId]);
+    }, [room, localParticipant.identity, localParticipant.name, router, courseId, broadcastData]);
+
+    const raisedHandList = useMemo(() => {
+        return Object.entries(raisedHands)
+            .filter(([, raised]) => Boolean(raised))
+            .map(([identity]) => {
+                if (identity === localParticipant.identity) {
+                    return { identity, name: `${localParticipant.name || "You"} (You)` };
+                }
+                const found = participants.find((p) => p.identity === identity);
+                return { identity, name: found?.name || "Participant" };
+            });
+    }, [raisedHands, participants, localParticipant.identity, localParticipant.name]);
 
     // Remove Participant (Host Action)
     const handleRemoveParticipant = useCallback((identity: string, name: string) => {
@@ -544,6 +626,34 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
 
             {/* Middle Main Content Area (Stage + Sidebars) */}
             <div className="flex-1 min-h-0 flex relative overflow-hidden">
+                {/* Raised Hands Floating Host Banner */}
+                {raisedHandList.length > 0 && (
+                    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[35] flex items-center gap-2 rounded-full border border-amber-400/60 bg-zinc-900/95 px-3.5 py-1.5 text-xs font-semibold text-amber-300 shadow-xl backdrop-blur-md">
+                        <Hand size={14} className="animate-bounce text-amber-400 shrink-0" />
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setIsChatOpen(false);
+                                setIsParticipantsOpen(true);
+                            }}
+                            className="truncate max-w-[200px] sm:max-w-[340px] hover:underline"
+                        >
+                            {raisedHandList.map((h) => h.name).join(", ")}{" "}
+                            {raisedHandList.length === 1 ? "raised hand" : "raised hands"}
+                        </button>
+                        {isHost && (
+                            <button
+                                type="button"
+                                onClick={() => raisedHandList.forEach((h) => handleLowerParticipantHand(h.identity))}
+                                title="Lower all raised hands"
+                                className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/35"
+                            >
+                                <X size={11} className="inline mr-0.5" />Lower
+                            </button>
+                        )}
+                    </div>
+                )}
+
                 {/* Stage (Presentation or Gallery Grid) */}
                 <StudioStage
                     viewMode={viewMode}
@@ -552,6 +662,7 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
                     onPinTrack={setPinnedTrackId}
                     onRemoveParticipant={isHost ? handleRemoveParticipant : undefined}
                     isHost={isHost}
+                    raisedHands={raisedHands}
                 />
 
                 {/* Participants Sidebar */}
@@ -609,6 +720,7 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
                 unreadCount={unreadCount}
                 isHandRaised={isHandRaised}
                 onToggleHand={handleToggleHand}
+                raisedHandCount={raisedHandList.length}
                 isFullscreen={isFullscreen}
                 onToggleFullscreen={handleToggleFullscreen}
                 onEndOrLeave={handleEndOrLeave}

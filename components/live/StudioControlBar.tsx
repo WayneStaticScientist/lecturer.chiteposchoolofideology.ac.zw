@@ -43,6 +43,7 @@ interface StudioControlBarProps {
   unreadCount: number;
   isHandRaised: boolean;
   onToggleHand: () => void;
+  raisedHandCount?: number;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
   onEndOrLeave: () => void;
@@ -124,6 +125,7 @@ export const StudioControlBar: React.FC<StudioControlBarProps> = ({
   unreadCount,
   isHandRaised,
   onToggleHand,
+  raisedHandCount = 0,
   isFullscreen,
   onToggleFullscreen,
   onEndOrLeave,
@@ -199,10 +201,16 @@ export const StudioControlBar: React.FC<StudioControlBarProps> = ({
       >
         <div className="relative p-1">
           <Users size={20} />
-          {participantCount > 0 && (
-            <span className="absolute -top-1 -right-2 rounded-full border border-zinc-900 bg-zinc-700 px-1.5 py-0.5 text-[9px] font-bold text-white">
-              {participantCount}
+          {raisedHandCount > 0 ? (
+            <span className="absolute -top-1.5 -right-2.5 animate-pulse rounded-full border border-zinc-900 bg-amber-500 px-1.5 py-0.5 text-[9px] font-extrabold text-zinc-950 shadow-md shadow-amber-500/40">
+              ✋{raisedHandCount}
             </span>
+          ) : (
+            participantCount > 0 && (
+              <span className="absolute -top-1 -right-2 rounded-full border border-zinc-900 bg-zinc-700 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                {participantCount}
+              </span>
+            )
           )}
         </div>
         <span className={studioDockLabelDesktopOnly}>Attendees</span>

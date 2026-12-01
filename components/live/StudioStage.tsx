@@ -12,6 +12,7 @@ interface StudioStageProps {
     onPinTrack: (id: string | null) => void;
     onRemoveParticipant?: (identity: string, name: string) => void;
     isHost?: boolean;
+    raisedHands?: Record<string, boolean>;
 }
 
 export const StudioStage: React.FC<StudioStageProps> = ({
@@ -21,6 +22,7 @@ export const StudioStage: React.FC<StudioStageProps> = ({
     onPinTrack,
     onRemoveParticipant,
     isHost = false,
+    raisedHands = {},
 }) => {
     const [fitMode, setFitMode] = useState<"contain" | "cover">("contain");
 
@@ -121,6 +123,7 @@ export const StudioStage: React.FC<StudioStageProps> = ({
                             onRemove={onRemoveParticipant}
                             isHost={isHost}
                             isPresentationStage={true}
+                            isHandRaised={Boolean(raisedHands[focusTrack.participant.identity])}
                             fitMode={fitMode}
                             className="w-full h-full"
                         />
@@ -196,6 +199,7 @@ export const StudioStage: React.FC<StudioStageProps> = ({
                                             onPinToggle={() => onPinTrack(pinnedTrackId === t.participant.identity ? null : t.participant.identity)}
                                             onRemove={onRemoveParticipant}
                                             isHost={isHost}
+                                            isHandRaised={Boolean(raisedHands[t.participant.identity])}
                                             className="w-full h-full"
                                         />
                                     </div>
@@ -223,6 +227,7 @@ export const StudioStage: React.FC<StudioStageProps> = ({
                                     }}
                                     onRemove={onRemoveParticipant}
                                     isHost={isHost}
+                                    isHandRaised={Boolean(raisedHands[t.participant.identity])}
                                     className="w-full h-full min-h-[140px] sm:min-h-[180px]"
                                 />
                             );

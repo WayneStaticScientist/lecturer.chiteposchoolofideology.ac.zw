@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { TrackReferenceOrPlaceholder, VideoTrack } from "@livekit/components-react";
-import { Mic, MicOff, Pin, UserX, Shield, Crown } from "lucide-react";
+import { Mic, MicOff, Pin, UserX, Crown, Hand } from "lucide-react";
 
 interface ParticipantTileProps {
     trackRef: TrackReferenceOrPlaceholder;
@@ -10,6 +10,7 @@ interface ParticipantTileProps {
     onRemove?: (identity: string, name: string) => void;
     isHost?: boolean;
     isPresentationStage?: boolean;
+    isHandRaised?: boolean;
     fitMode?: "cover" | "contain";
     className?: string;
 }
@@ -21,6 +22,7 @@ export const ParticipantTile: React.FC<ParticipantTileProps> = ({
     onRemove,
     isHost = false,
     isPresentationStage = false,
+    isHandRaised = false,
     fitMode = "cover",
     className = "",
 }) => {
@@ -54,9 +56,11 @@ export const ParticipantTile: React.FC<ParticipantTileProps> = ({
     return (
         <div
             className={`group relative overflow-hidden rounded-2xl bg-zinc-900 border border-zinc-800/80 transition-all duration-300 flex items-center justify-center select-none ${
-                isSpeaking
-                    ? "ring-2 ring-emerald-500 shadow-[0_0_25px_rgba(16,185,129,0.3)] border-emerald-500/50"
-                    : "hover:border-zinc-700"
+                isHandRaised
+                    ? "ring-2 ring-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.35)] border-amber-400/70"
+                    : isSpeaking
+                        ? "ring-2 ring-emerald-500 shadow-[0_0_25px_rgba(16,185,129,0.3)] border-emerald-500/50"
+                        : "hover:border-zinc-700"
             } ${className}`}
         >
             {/* Video or Fallback Avatar */}
@@ -126,11 +130,21 @@ export const ParticipantTile: React.FC<ParticipantTileProps> = ({
                 )}
             </div>
 
-            {/* Speaking Audio Wave Pulse (Top Left when speaking) */}
-            {isSpeaking && (
-                <div className="absolute top-3 left-3 flex items-center gap-1 px-2 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 backdrop-blur-md z-20">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    <span className="text-[10px] font-semibold text-emerald-300 tracking-wide uppercase">Speaking</span>
+            {/* Top Left Badges: Hand Raised & Speaking */}
+            {(isHandRaised || isSpeaking) && (
+                <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 z-20 pointer-events-none">
+                    {isHandRaised && (
+                        <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500 text-zinc-950 shadow-lg shadow-amber-500/30">
+                            <Hand size={12} className="animate-bounce shrink-0" />
+                            <span className="text-[10px] font-extrabold tracking-wide uppercase">Hand Raised</span>
+                        </div>
+                    )}
+                    {isSpeaking && (
+                        <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 backdrop-blur-md">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            <span className="text-[10px] font-semibold text-emerald-300 tracking-wide uppercase">Speaking</span>
+                        </div>
+                    )}
                 </div>
             )}
 

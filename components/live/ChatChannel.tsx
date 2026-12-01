@@ -305,12 +305,12 @@ export const ChatChannel: React.FC<ChatChannelProps> = ({
   };
 
   const panelSizeClass = isFullscreen
-    ? "w-full h-full z-50 fixed inset-0 bg-zinc-900"
-    : "fixed md:relative inset-y-0 right-0 z-40 w-full sm:w-88 md:w-80 lg:w-96 shrink-0 h-full";
+    ? "w-full h-[100dvh] z-[115] fixed inset-0 bg-zinc-900"
+    : "absolute inset-0 md:relative md:inset-auto z-40 w-full md:w-80 lg:w-96 shrink-0 h-full";
 
   return (
     <div
-      className={`flex flex-col bg-zinc-900 border-l border-zinc-800 shadow-2xl overflow-hidden transition-all duration-300 ${panelSizeClass}`}
+      className={`flex flex-col min-h-0 bg-zinc-900 border-l border-zinc-800 shadow-2xl overflow-hidden transition-all duration-300 ${panelSizeClass}`}
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800 bg-zinc-950/60 shrink-0">
