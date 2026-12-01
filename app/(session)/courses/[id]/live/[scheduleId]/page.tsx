@@ -24,7 +24,7 @@ export default function LecturerLiveRoom() {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const wsUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL || "ws://192.168.100.142:7880";
+    const wsUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL || "wss://live.comradeconnect.co.zw";
 
     useEffect(() => {
         const initRoom = async () => {
