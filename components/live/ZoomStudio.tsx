@@ -34,13 +34,14 @@ import {
 import { ParticipantsPanel } from "./ParticipantsPanel";
 import { ConfirmModal } from "./ConfirmModal";
 
-import { removeLiveParticipant, endLiveSchedule, getAuthMe, uploadLiveChatAttachment } from "@/services/api";
+import { removeLiveParticipant, endLiveSchedule, getAuthMe, updateLiveSchedule, uploadLiveChatAttachment } from "@/services/api";
 
 interface ZoomStudioProps {
     courseId: string;
     scheduleId: string;
     scheduleTitle?: string;
     isHost?: boolean;
+    initialCommentsDisabled?: boolean;
 }
 
 export const ZoomStudio: React.FC<ZoomStudioProps> = ({
@@ -48,6 +49,7 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
     scheduleId,
     scheduleTitle = "Live Studio",
     isHost = true,
+    initialCommentsDisabled = false,
 }) => {
     const router = useRouter();
     const room = useRoomContext();
@@ -408,6 +410,12 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
     }, [localParticipant, isScreenShareEnabled]);
 
     // Data messaging for hand raises & kick notices
+    const [commentsDisabled, setCommentsDisabled] = useState(initialCommentsDisabled);
+    const commentsDisabledRef = useRef(commentsDisabled);
+    useEffect(() => {
+        commentsDisabledRef.current = commentsDisabled;
+    }, [commentsDisabled]);
+
     const isHandRaisedRef = useRef(isHandRaised);
     useEffect(() => {
         isHandRaisedRef.current = isHandRaised;
@@ -448,6 +456,18 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
         }
         void broadcastData({ type: "HAND_LOWER", targetIdentity });
     }, [localParticipant.identity, broadcastData]);
+
+    const handleToggleComments = useCallback(async () => {
+        const nextDisabled = !commentsDisabled;
+        setCommentsDisabled(nextDisabled);
+        void broadcastData({ type: "COMMENTS_TOGGLE", disabled: nextDisabled });
+        toast(nextDisabled ? "Student comments disabled" : "Student comments enabled");
+        try {
+            await updateLiveSchedule(scheduleId, { commentsDisabled: nextDisabled });
+        } catch {
+            toast.error("Failed to save comment setting");
+        }
+    }, [commentsDisabled, broadcastData, scheduleId]);
 
     // Listen to Room Data Messages
     useEffect(() => {
@@ -513,6 +533,14 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
                         isRaised: true,
                     });
                 }, 600);
+            }
+            if (isHost && commentsDisabledRef.current) {
+                window.setTimeout(() => {
+                    void broadcastData({
+                        type: "COMMENTS_TOGGLE",
+                        disabled: true,
+                    });
+                }, 700);
             }
         };
 
@@ -687,6 +715,9 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
                     popupsMutedInPresentation={
                         viewMode === "presentation" && livePrefs.disableLiveChatPopupsInPresentation
                     }
+                    isHost={isHost}
+                    commentsDisabled={commentsDisabled}
+                    onToggleComments={isHost ? () => void handleToggleComments() : undefined}
                 />
             </div>
 
@@ -698,6 +729,7 @@ export const ZoomStudio: React.FC<ZoomStudioProps> = ({
                 onQuickReply={handlePopupQuickReply}
                 onOpenChat={handleOpenChatFromPopup}
                 onUploadAttachment={handlePopupUpload}
+                canReply={isHost || !commentsDisabled}
             />
 
             <div aria-hidden className={STUDIO_DOCK_SPACER_CLASS} />

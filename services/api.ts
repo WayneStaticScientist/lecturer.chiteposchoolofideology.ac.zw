@@ -170,6 +170,7 @@ export const updateLiveSchedule = async (
     summary?: string;
     startTime?: string;
     attendanceThresholdPercent?: number;
+    commentsDisabled?: boolean;
   },
 ) => {
   const response = await api.patch(`/live/schedule/${scheduleId}`, data);

@@ -9,8 +9,10 @@ import {
   FileSpreadsheet,
   FileText,
   Loader2,
+  Lock,
   Maximize2,
   MessageSquare,
+  MessageSquareOff,
   Minimize2,
   Paperclip,
   Reply,
@@ -45,6 +47,9 @@ interface ChatChannelProps {
   replyTarget?: LiveChatReplyRef | null;
   onClearReplyTarget?: () => void;
   popupsMutedInPresentation?: boolean;
+  isHost?: boolean;
+  commentsDisabled?: boolean;
+  onToggleComments?: () => void;
 }
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "👏", "🔥", "🎉"];
@@ -118,6 +123,9 @@ export const ChatChannel: React.FC<ChatChannelProps> = ({
   replyTarget: externalReplyTarget,
   onClearReplyTarget,
   popupsMutedInPresentation = false,
+  isHost = false,
+  commentsDisabled = false,
+  onToggleComments,
 }) => {
   const { chatMessages, send, isSending } = useChat();
   const { localParticipant } = useLocalParticipant();
@@ -178,6 +186,7 @@ export const ChatChannel: React.FC<ChatChannelProps> = ({
   if (!isOpen) return null;
 
   const localDisplayName = currentUserName || localParticipant.name;
+  const isLockedForMe = Boolean(commentsDisabled && !isHost);
 
   const handleInputChange = (val: string) => {
     setMessageText(val);
@@ -253,6 +262,7 @@ export const ChatChannel: React.FC<ChatChannelProps> = ({
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLockedForMe) return;
     const trimmed = messageText.trim();
     if ((!trimmed && !pendingAttachment) || isSending || uploadingFile) return;
 
@@ -296,7 +306,7 @@ export const ChatChannel: React.FC<ChatChannelProps> = ({
   };
 
   const handleQuickReaction = async (emoji: string) => {
-    if (isSending) return;
+    if (isSending || isLockedForMe) return;
     try {
       await send(encodeLiveChatMessage({ text: emoji }));
     } catch (err) {
@@ -333,6 +343,27 @@ export const ChatChannel: React.FC<ChatChannelProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {isHost && onToggleComments && (
+            <button
+              type="button"
+              onClick={onToggleComments}
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+                commentsDisabled
+                  ? "bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30"
+                  : "bg-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-700"
+              }`}
+              title={
+                commentsDisabled
+                  ? "Enable comments for students"
+                  : "Disable comments for students"
+              }
+            >
+              {commentsDisabled ? <MessageSquareOff size={13} /> : <MessageSquare size={13} />}
+              <span className="hidden sm:inline">
+                {commentsDisabled ? "Muted" : "Comments On"}
+              </span>
+            </button>
+          )}
           {onToggleFullscreen && (
             <button
               onClick={onToggleFullscreen}
@@ -460,32 +491,34 @@ export const ChatChannel: React.FC<ChatChannelProps> = ({
                   </div>
 
                   {/* Quick reply action under bubble */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setReplyTarget({
-                        id: parsed.id,
-                        senderName,
-                        excerpt: summarizeForReply(parsed),
-                      });
-                      if (!isLocal && msg.from?.identity) {
-                        setSelectedMentions((prev) =>
-                          prev.some((m) => m.identity === msg.from!.identity)
-                            ? prev
-                            : [...prev, { identity: msg.from!.identity, name: senderName }],
-                        );
-                        setMessageText((prev) =>
-                          prev.toLowerCase().includes(`@${senderName.toLowerCase()}`)
-                            ? prev
-                            : `@${senderName} ${prev}`,
-                        );
-                      }
-                      inputRef.current?.focus();
-                    }}
-                    className="mt-1 inline-flex items-center gap-1 px-1 text-[10px] font-medium text-zinc-500 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 hover:text-zinc-200 transition"
-                  >
-                    <Reply size={10} /> Reply
-                  </button>
+                  {!isLockedForMe && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReplyTarget({
+                          id: parsed.id,
+                          senderName,
+                          excerpt: summarizeForReply(parsed),
+                        });
+                        if (!isLocal && msg.from?.identity) {
+                          setSelectedMentions((prev) =>
+                            prev.some((m) => m.identity === msg.from!.identity)
+                              ? prev
+                              : [...prev, { identity: msg.from!.identity, name: senderName }],
+                          );
+                          setMessageText((prev) =>
+                            prev.toLowerCase().includes(`@${senderName.toLowerCase()}`)
+                              ? prev
+                              : `@${senderName} ${prev}`,
+                          );
+                        }
+                        inputRef.current?.focus();
+                      }}
+                      className="mt-1 inline-flex items-center gap-1 px-1 text-[10px] font-medium text-zinc-500 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 hover:text-zinc-200 transition"
+                    >
+                      <Reply size={10} /> Reply
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -493,23 +526,48 @@ export const ChatChannel: React.FC<ChatChannelProps> = ({
         )}
       </div>
 
-      {/* Quick Emoji Reactions */}
-      <div className="px-3 py-1.5 border-t border-zinc-800/60 bg-zinc-900/40 flex items-center justify-between gap-1 shrink-0">
-        {QUICK_REACTIONS.map((emoji) => (
-          <button
-            key={emoji}
-            type="button"
-            onClick={() => void handleQuickReaction(emoji)}
-            className="text-base hover:scale-125 active:scale-95 transition-transform p-1.5 rounded-lg hover:bg-zinc-800/70"
-            title={`Send ${emoji}`}
-          >
-            {emoji}
-          </button>
-        ))}
-      </div>
+      {/* Host notice when student comments are disabled */}
+      {isHost && commentsDisabled && (
+        <div className="flex items-center justify-between gap-2 border-t border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-200 shrink-0">
+          <span className="truncate font-medium">
+            Student comments are disabled
+          </span>
+          {onToggleComments && (
+            <button
+              type="button"
+              onClick={onToggleComments}
+              className="shrink-0 font-bold text-rose-300 hover:text-white underline"
+            >
+              Enable
+            </button>
+          )}
+        </div>
+      )}
 
-      {/* Composer Stack (Mentions Popover + Reply Bar + Pending File + Input) */}
-      <div className="relative p-3 bg-zinc-950/75 border-t border-zinc-800 shrink-0 space-y-2">
+      {isLockedForMe ? (
+        <div className="flex items-center justify-center gap-2 border-t border-zinc-800 bg-zinc-950/90 px-4 py-4 text-xs text-zinc-400 shrink-0">
+          <Lock size={14} className="text-rose-400 shrink-0" />
+          <span>Comments have been disabled by the presenter</span>
+        </div>
+      ) : (
+        <>
+          {/* Quick Emoji Reactions */}
+          <div className="px-3 py-1.5 border-t border-zinc-800/60 bg-zinc-900/40 flex items-center justify-between gap-1 shrink-0">
+            {QUICK_REACTIONS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => void handleQuickReaction(emoji)}
+                className="text-base hover:scale-125 active:scale-95 transition-transform p-1.5 rounded-lg hover:bg-zinc-800/70"
+                title={`Send ${emoji}`}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+
+          {/* Composer Stack (Mentions Popover + Reply Bar + Pending File + Input) */}
+          <div className="relative p-3 bg-zinc-950/75 border-t border-zinc-800 shrink-0 space-y-2">
         {/* @Mention Autocomplete Popover */}
         {mentionQuery !== null && mentionCandidates.length > 0 && (
           <div className="absolute bottom-full left-3 right-3 mb-2 max-h-48 overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-900 p-1.5 shadow-2xl z-20">
@@ -620,7 +678,7 @@ export const ChatChannel: React.FC<ChatChannelProps> = ({
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
             placeholder="Message or @tag..."
-            className="h-10 min-w-0 flex-1 bg-zinc-800 text-sm text-white placeholder-zinc-500 px-3.5 rounded-xl border border-zinc-700 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/50 transition-all"
+            className="h-10 min-w-0 flex-1 bg-zinc-900 text-sm text-white caret-white placeholder:text-zinc-400 px-3.5 rounded-xl border border-zinc-600/80 focus:outline-none focus:border-primary focus:bg-zinc-950 focus:ring-1 focus:ring-primary/50 [color-scheme:dark] transition-all"
             disabled={isSending}
           />
 
@@ -633,6 +691,8 @@ export const ChatChannel: React.FC<ChatChannelProps> = ({
           </button>
         </form>
       </div>
+        </>
+      )}
     </div>
   );
 };

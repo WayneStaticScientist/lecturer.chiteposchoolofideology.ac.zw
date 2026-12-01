@@ -97,7 +97,7 @@ export const ParticipantsPanel: React.FC<ParticipantsPanelProps> = ({
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search participants..."
-                        className="w-full bg-zinc-950 border border-zinc-800 focus:border-emerald-500 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 outline-none transition-colors"
+                        className="w-full bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-xl pl-9 pr-3 py-2 text-xs text-white caret-white placeholder:text-zinc-400 outline-none [color-scheme:dark] transition-colors"
                     />
                 </div>
             </div>

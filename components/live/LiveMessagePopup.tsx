@@ -45,6 +45,7 @@ interface LiveMessagePopupProps {
   ) => Promise<void>;
   onOpenChat: (replyTo?: LivePopupItem) => void;
   onUploadAttachment?: (file: File) => Promise<LiveChatAttachment | null>;
+  canReply?: boolean;
 }
 
 function AttachmentBadge({ attachment }: { attachment: LiveChatAttachment }) {
@@ -113,6 +114,7 @@ function LivePopupCard({
   onQuickReply,
   onOpenChat,
   onUploadAttachment,
+  canReply = true,
 }: {
   item: LivePopupItem;
   localUserName?: string;
@@ -120,6 +122,7 @@ function LivePopupCard({
   onQuickReply: LiveMessagePopupProps["onQuickReply"];
   onOpenChat: LiveMessagePopupProps["onOpenChat"];
   onUploadAttachment?: LiveMessagePopupProps["onUploadAttachment"];
+  canReply?: boolean;
 }) {
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyText, setReplyText] = useState(`@${item.senderName} `);
@@ -278,18 +281,20 @@ function LivePopupCard({
       {/* Actions */}
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-zinc-800/80 pt-2.5">
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setReplyOpen((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-              replyOpen
-                ? "bg-primary text-white"
-                : "bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
-            }`}
-          >
-            <Reply size={12} />
-            Quick Reply
-          </button>
+          {canReply && (
+            <button
+              type="button"
+              onClick={() => setReplyOpen((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                replyOpen
+                  ? "bg-primary text-white"
+                  : "bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+              }`}
+            >
+              <Reply size={12} />
+              Quick Reply
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -352,7 +357,7 @@ function LivePopupCard({
               value={replyText}
               onChange={(e) => setReplyText(e.target.value)}
               placeholder={`Reply to ${item.senderName}...`}
-              className="h-8 min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 text-xs text-white placeholder-zinc-500 outline-none focus:border-primary"
+              className="h-8 min-w-0 flex-1 rounded-lg border border-zinc-600/80 bg-zinc-900 px-2.5 text-xs text-white caret-white placeholder:text-zinc-400 outline-none focus:border-primary focus:bg-zinc-950 [color-scheme:dark]"
             />
 
             <button
@@ -377,6 +382,7 @@ export function LiveMessagePopup({
   onQuickReply,
   onOpenChat,
   onUploadAttachment,
+  canReply = true,
 }: LiveMessagePopupProps) {
   if (popups.length === 0) return null;
 
@@ -391,6 +397,7 @@ export function LiveMessagePopup({
           onQuickReply={onQuickReply}
           onOpenChat={onOpenChat}
           onUploadAttachment={onUploadAttachment}
+          canReply={canReply}
         />
       ))}
     </div>

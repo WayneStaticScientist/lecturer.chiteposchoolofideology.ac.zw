@@ -82,6 +82,7 @@ export default function LecturerLiveRoom() {
                     courseId={courseId}
                     scheduleId={scheduleId}
                     scheduleTitle={schedule?.title}
+                    initialCommentsDisabled={Boolean(schedule?.commentsDisabled)}
                     isHost={true}
                 />
                 <RoomAudioRenderer />
