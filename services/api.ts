@@ -12,13 +12,22 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
-    if (error.response?.status === 401 && !originalRequest._retry && originalRequest?.url?.indexOf('/auth/login') < 0) {
+    if (
+      error.response?.status === 401 &&
+      !originalRequest?._retry &&
+      !originalRequest?.url?.includes('/auth/login') &&
+      !originalRequest?.url?.includes('/auth/refresh')
+    ) {
       originalRequest._retry = true;
       try {
         await api.post('/auth/refresh', {});
         return api(originalRequest);
       } catch (err) {
         if (typeof window !== 'undefined') {
+          document.cookie =
+            'accessToken=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+          document.cookie =
+            'refreshToken=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
           window.location.href = '/login';
         }
         return Promise.reject(err);

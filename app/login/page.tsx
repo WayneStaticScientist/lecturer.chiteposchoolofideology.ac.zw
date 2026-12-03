@@ -36,9 +36,17 @@ export default function LoginPage() {
       }
 
       router.push('/');
-    } catch (err: any) {
-      console.error(err);
-      setError(err.response?.data?.error || 'Login failed. Please check your credentials.');
+    } catch (err: unknown) {
+      const axiosErr = err as {
+        response?: { status?: number; data?: { error?: string; message?: string } };
+      };
+      setError(
+        axiosErr.response?.data?.error ||
+          axiosErr.response?.data?.message ||
+          (axiosErr.response?.status === 401
+            ? 'Invalid email or password.'
+            : 'Login failed. Please check your credentials.'),
+      );
       setLoading(false);
     }
   };
