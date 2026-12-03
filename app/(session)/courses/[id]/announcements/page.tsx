@@ -129,10 +129,10 @@ export default function CourseAnnouncementsPage() {
           <div>
             <h2 className="flex items-center gap-2 text-xl font-bold text-slate-800">
               <Megaphone size={22} className="text-primary" />
-              Course announcements
+              Module announcements
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              Post notices, schedule reminders, or reading guidance visible to all students in this course.
+              Post notices, schedule reminders, or reading guidance visible to all students in this module.
             </p>
           </div>
           <button

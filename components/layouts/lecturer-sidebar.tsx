@@ -199,6 +199,15 @@ export default function LecturerSideBar({
         >
           <X size={22} />
         </button>
+        <button
+          type="button"
+          className="hidden rounded-lg p-1.5 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white lg:inline-flex"
+          onClick={() => setIsSidebarExpanded(!isSidebarExpanded)}
+          aria-label={isSidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
+          title={isSidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
+        >
+          {isSidebarExpanded ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+        </button>
       </div>
 
       <nav className="relative flex flex-1 flex-col overflow-y-auto overflow-x-hidden px-3 py-5">

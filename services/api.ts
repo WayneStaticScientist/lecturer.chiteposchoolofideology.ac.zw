@@ -118,6 +118,11 @@ export const updateCourse = async (
   return response.data;
 };
 
+export const deleteCourse = async (courseId: string) => {
+  const response = await api.delete(`/courses/${courseId}`);
+  return response.data;
+};
+
 export const updateTopic = async (
   topicId: string,
   data: { title?: string; description?: string },

@@ -316,7 +316,7 @@ export default function LecturerSchedulesPage() {
         toast.success("Schedule updated");
       } else {
         if (!courseInput) {
-          toast.error("Please select a course");
+          toast.error("Please select a module");
           setSavingForm(false);
           return;
         }
@@ -473,8 +473,8 @@ export default function LecturerSchedulesPage() {
             />
 
             <HorizontalDistributionBars
-              title="Attendance Rate by Course"
-              subtitle="Average completed lecture attendance (%) per course"
+              title="Attendance Rate by Module"
+              subtitle="Average completed lecture attendance (%) per module"
               items={courseComparisonItems}
               barColor="#0f766e"
             />
@@ -482,7 +482,7 @@ export default function LecturerSchedulesPage() {
         </div>
       )}
 
-      {/* Search, Course Filter, Status Tabs & Sort */}
+      {/* Search, Module Filter, Status Tabs & Sort */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative flex-1">
@@ -494,7 +494,7 @@ export default function LecturerSchedulesPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search live or past schedules by title, topic summary, or course..."
+              placeholder="Search live or past schedules by title, topic summary, or module..."
               className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-800 outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
             />
           </div>
@@ -505,7 +505,7 @@ export default function LecturerSchedulesPage() {
               onChange={(e) => setCourseFilter(e.target.value)}
               className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-700 outline-none focus:border-primary"
             >
-              <option value="all">All Courses</option>
+              <option value="all">All Modules</option>
               {courses.map((c) => (
                 <option key={c._id} value={c._id}>
                   {c.code} — {c.title}
@@ -764,7 +764,7 @@ export default function LecturerSchedulesPage() {
             {!editingSchedule && (
               <div>
                 <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">
-                  Course
+                  Module
                 </label>
                 <select
                   required

@@ -147,7 +147,7 @@ export default function NotificationDetailModal({
               {courseCode && (
                 <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Course
+                    Module
                   </p>
                   <p className="mt-0.5 text-sm font-bold text-amber-700">
                     {courseCode} {courseTitle ? `— ${courseTitle}` : ""}

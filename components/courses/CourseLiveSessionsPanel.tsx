@@ -288,7 +288,7 @@ export default function CourseLiveSessionsPanel({
       await api.post("/topics/media", formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
-      toast.success("Recording published to course tutorials");
+      toast.success("Recording published to module tutorials");
       setRecordingSchedule(null);
       setRecordingFile(null);
     } catch {
@@ -662,7 +662,7 @@ export default function CourseLiveSessionsPanel({
             Publish session recording
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            Upload the recorded video or audio directly into a course topic for students to replay.
+            Upload the recorded video or audio directly into a module topic for students to replay.
           </p>
           <form onSubmit={handleUploadRecording} className="mt-5 space-y-4">
             <div>
@@ -671,7 +671,7 @@ export default function CourseLiveSessionsPanel({
               </label>
               {topics.length === 0 ? (
                 <p className="text-xs text-rose-600">
-                  Create a topic in this course first before uploading a recording.
+                  Create a topic in this module first before uploading a recording.
                 </p>
               ) : (
                 <select

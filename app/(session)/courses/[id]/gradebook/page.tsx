@@ -81,7 +81,7 @@ export default function CourseGradebookPage() {
         const res = await getCourseGradebook(courseId);
         setData(res);
       } catch {
-        toast.error("Failed to load course gradebook");
+        toast.error("Failed to load module gradebook");
       } finally {
         setLoading(false);
       }
@@ -183,7 +183,7 @@ export default function CourseGradebookPage() {
           <div>
             <h2 className="flex items-center gap-2 text-xl font-bold text-slate-800">
               <GraduationCap size={22} className="text-primary" />
-              Course Gradebook
+              Module Gradebook
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               {filteredRows.length} student{filteredRows.length === 1 ? "" : "s"} ·{" "}

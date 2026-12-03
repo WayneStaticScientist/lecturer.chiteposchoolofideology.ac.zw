@@ -307,14 +307,14 @@ function StudentDetailContent() {
             <div className="flex flex-wrap items-center gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Lecture / Course Filter
+                  Module Filter
                 </label>
                 <select
                   value={courseId}
                   onChange={(e) => setCourseId(e.target.value)}
                   className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/30"
                 >
-                  <option value="">All my courses</option>
+                  <option value="">All my modules</option>
                   {courses.map((c) => (
                     <option key={c._id} value={c._id}>
                       {c.code} — {c.title}
@@ -555,7 +555,7 @@ function StudentDetailContent() {
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50/80 text-xs font-bold uppercase tracking-wider text-slate-400">
                       <th className="px-6 py-3">Material</th>
-                      <th className="px-6 py-3">Course / Topic</th>
+                      <th className="px-6 py-3">Module / Topic</th>
                       <th className="px-6 py-3">Downloaded</th>
                       <th className="px-6 py-3">Reading Status</th>
                       <th className="px-6 py-3">Time Spent</th>
@@ -650,7 +650,7 @@ function StudentDetailContent() {
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50/80 text-xs font-bold uppercase tracking-wider text-slate-400">
                         <th className="px-6 py-3">Session</th>
-                        <th className="px-6 py-3">Course</th>
+                        <th className="px-6 py-3">Module</th>
                         <th className="px-6 py-3">Watch %</th>
                         <th className="px-6 py-3 text-right">Date</th>
                       </tr>

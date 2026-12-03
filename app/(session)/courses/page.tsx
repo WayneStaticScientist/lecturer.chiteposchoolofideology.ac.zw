@@ -1,12 +1,12 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowRight, BookOpen, Layers, Loader2, Plus, Search, X } from "lucide-react";
+import { ArrowRight, BookOpen, Layers, Loader2, Plus, Search, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { toast } from "react-hot-toast";
 
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import api, { getAcademicCourses } from "@/services/api";
+import api, { deleteCourse, getAcademicCourses } from "@/services/api";
 
 interface AcademicCourseRef {
   _id: string;
@@ -37,6 +37,8 @@ export default function CoursesSection() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<ModuleItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [formData, setFormData] = useState({
     title: "",
@@ -90,7 +92,25 @@ export default function CoursesSection() {
         m.programCourseId && typeof m.programCourseId === "object"
           ? `${m.programCourseId.code} ${m.programCourseId.title}`
           : "";
-      return (
+      const handleDeleteModule = async () => {
+    if (!deleteTarget || deleting) return;
+    const targetId = deleteTarget._id || deleteTarget.id || "";
+    if (!targetId) return;
+    setDeleting(true);
+    try {
+      await deleteCourse(targetId);
+      setModules((prev) => prev.filter((m) => (m._id || m.id) !== targetId));
+      setDeleteTarget(null);
+      toast.success("Module deleted successfully");
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { error?: string } } };
+      toast.error(err.response?.data?.error || "Failed to delete module");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
         m.title?.toLowerCase().includes(needle) ||
         m.code?.toLowerCase().includes(needle) ||
         progTitle.toLowerCase().includes(needle)
@@ -140,6 +160,24 @@ export default function CoursesSection() {
       toast.error(msg);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteModule = async () => {
+    if (!deleteTarget || deleting) return;
+    const targetId = deleteTarget._id || deleteTarget.id || "";
+    if (!targetId) return;
+    setDeleting(true);
+    try {
+      await deleteCourse(targetId);
+      setModules((prev) => prev.filter((m) => (m._id || m.id) !== targetId));
+      setDeleteTarget(null);
+      toast.success("Module deleted successfully");
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { error?: string } } };
+      toast.error(err.response?.data?.error || "Failed to delete module");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -254,9 +292,8 @@ export default function CoursesSection() {
                     : null;
 
                 return (
-                  <Link
+                  <div
                     key={id}
-                    href={`/courses/${id}`}
                     className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all hover:border-primary/30 hover:shadow-md"
                   >
                     <div className="h-1.5 bg-primary/15">
@@ -283,9 +320,11 @@ export default function CoursesSection() {
                         </p>
                       )}
 
-                      <h3 className="text-lg font-bold leading-snug text-slate-800 transition-colors group-hover:text-primary">
-                        {mod.title}
-                      </h3>
+                      <Link href={`/courses/${id}`} className="block">
+                        <h3 className="text-lg font-bold leading-snug text-slate-800 transition-colors group-hover:text-primary">
+                          {mod.title}
+                        </h3>
+                      </Link>
                       <p className="mt-2 line-clamp-3 flex-1 text-sm text-slate-500">
                         {mod.description || "No description provided."}
                       </p>
@@ -301,15 +340,29 @@ export default function CoursesSection() {
                         </span>
                       </div>
 
-                      <span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-primary">
-                        Open module
-                        <ArrowRight
-                          size={16}
-                          className="transition-transform group-hover:translate-x-0.5"
-                        />
-                      </span>
+                      <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-100 pt-4">
+                        <Link
+                          href={`/courses/${id}`}
+                          className="inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline"
+                        >
+                          Open module
+                          <ArrowRight
+                            size={16}
+                            className="transition-transform group-hover:translate-x-0.5"
+                          />
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(mod)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100"
+                          title={`Delete ${mod.title}`}
+                        >
+                          <Trash2 size={13} />
+                          Delete
+                        </button>
+                      </div>
                     </div>
-                  </Link>
+                  </div>
                 );
               })}
             </div>
@@ -522,6 +575,45 @@ export default function CoursesSection() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+            onClick={() => !deleting && setDeleteTarget(null)}
+            role="presentation"
+          />
+          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <h2 className="text-xl font-bold text-slate-800">Delete module</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Are you sure you want to delete{" "}
+              <span className="font-bold text-slate-800">
+                {deleteTarget.code} — {deleteTarget.title}
+              </span>
+              ? This will permanently remove all its topics, materials, quizzes,
+              assignments, announcements, live schedules, and chat messages.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleDeleteModule()}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deleting ? "Deleting…" : "Delete module"}
+              </button>
+            </div>
           </div>
         </div>
       )}

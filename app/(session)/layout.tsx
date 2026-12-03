@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Menu, Search, User } from "lucide-react";
+import { Menu, PanelLeftClose, PanelLeftOpen, Search, User } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
 import LecturerSideBar from "@/components/layouts/lecturer-sidebar";
@@ -16,6 +16,24 @@ export default function SessionLayout({
 }) {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("chitepo_lecturer_sidebar_expanded");
+      if (saved === "false") setIsSidebarExpanded(false);
+    } catch {
+      /* ignore storage errors */
+    }
+  }, []);
+
+  const handleSetSidebarExpanded = (next: boolean) => {
+    setIsSidebarExpanded(next);
+    try {
+      window.localStorage.setItem("chitepo_lecturer_sidebar_expanded", String(next));
+    } catch {
+      /* ignore storage errors */
+    }
+  };
   const [user, setUser] = useState<{
     firstName: string;
     lastName: string;
@@ -72,7 +90,7 @@ export default function SessionLayout({
           isMobileSidebarOpen={isMobileSidebarOpen}
           isSidebarExpanded={isSidebarExpanded}
           setIsMobileSidebarOpen={setIsMobileSidebarOpen}
-          setIsSidebarExpanded={setIsSidebarExpanded}
+          setIsSidebarExpanded={handleSetSidebarExpanded}
         />
       )}
 
@@ -87,6 +105,15 @@ export default function SessionLayout({
               aria-label="Open menu"
             >
               <Menu size={24} />
+            </button>
+            <button
+              type="button"
+              className="hidden rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 lg:inline-flex"
+              onClick={() => handleSetSidebarExpanded(!isSidebarExpanded)}
+              aria-label={isSidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
+              title={isSidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
+            >
+              {isSidebarExpanded ? <PanelLeftClose size={22} /> : <PanelLeftOpen size={22} />}
             </button>
             <h1 className="hidden text-xl font-bold text-slate-800 sm:block md:text-2xl">
               {displayName ? `Welcome, ${displayName}` : "Lecturer portal"}

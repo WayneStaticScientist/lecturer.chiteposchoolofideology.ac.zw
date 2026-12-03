@@ -138,7 +138,7 @@ export default function LecturerPerformancePage() {
     const rows = [
       ["Metric", "Value"],
       ["Enrolled Students", data.stats.totalStudents],
-      ["Courses in Scope", data.stats.totalCourses],
+      ["Modules in Scope", data.stats.totalCourses],
       ["Quizzes", data.stats.totalQuizzes],
       ["Completed Quiz Attempts", data.stats.completedAttempts],
       [
@@ -217,7 +217,7 @@ export default function LecturerPerformancePage() {
               onChange={(e) => setCourseId(e.target.value)}
               className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-medium text-slate-700 outline-none focus:border-primary focus:bg-white"
             >
-              <option value="">All my courses ({courses.length})</option>
+              <option value="">All my modules ({courses.length})</option>
               {courses.map((c) => (
                 <option key={c._id} value={c._id}>
                   {c.code} — {c.title}
@@ -269,7 +269,7 @@ export default function LecturerPerformancePage() {
               {stats.totalStudents}
             </p>
             <p className="mt-0.5 text-xs text-slate-500">
-              {stats.totalCourses} course{stats.totalCourses === 1 ? "" : "s"}
+              {stats.totalCourses} module{stats.totalCourses === 1 ? "" : "s"}
             </p>
           </div>
 
@@ -405,7 +405,7 @@ export default function LecturerPerformancePage() {
 
           <DonutPieChart
             title="Material Reading Progress"
-            subtitle="Completion across all course materials"
+            subtitle="Completion across all module materials"
             centerValue={`${stats.materialReadRate}%`}
             centerLabel="Read rate"
             segments={charts.materialBreakdown.map((seg, i) => ({

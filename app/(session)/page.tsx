@@ -212,7 +212,7 @@ export default function LecturerDashboard() {
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[
             {
-              label: "Courses",
+              label: "Modules",
               value: stats.totalCourses,
               icon: BookOpen,
             },
@@ -289,7 +289,7 @@ export default function LecturerDashboard() {
 
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {[
-            { href: "/courses", label: "Manage courses", icon: BookOpen },
+            { href: "/courses", label: "Manage modules", icon: BookOpen },
             { href: "/students", label: "Student roster", icon: Users },
             { href: "/schedules", label: "Live schedules", icon: CalendarDays },
           ].map((item) => {

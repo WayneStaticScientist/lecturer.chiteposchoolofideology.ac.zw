@@ -29,7 +29,7 @@ export default function SideBar({
 }) {
   const navItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/" },
-    { id: "courses", label: "My Courses", icon: BookOpen, href: "/courses" },
+    { id: "courses", label: "My Modules", icon: BookOpen, href: "/courses" },
     { id: "students", label: "Students", icon: Users, href: "/students" },
     { id: "schedule", label: "Schedule", icon: Calendar, href: "/schedules" },
     { id: "settings", label: "Settings", icon: Settings, href: "/settings" },

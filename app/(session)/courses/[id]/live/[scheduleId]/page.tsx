@@ -62,7 +62,7 @@ export default function LecturerLiveRoom() {
                 <h2 className="text-2xl font-bold text-white mb-2">Unable to Join Studio</h2>
                 <p className="text-zinc-400 mb-6 text-center max-w-sm">{error}</p>
                 <Link href={`/courses/${courseId}`} className="px-6 py-2.5 bg-zinc-800 hover:bg-zinc-700 rounded-xl font-semibold text-sm transition-colors border border-zinc-700">
-                    Return to Course
+                    Return to Module
                 </Link>
             </div>
         );

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, usePathname } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ClipboardList,
@@ -10,6 +10,7 @@ import {
   Megaphone,
   Pencil,
   Radio,
+  Trash2,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "react-hot-toast";
@@ -19,7 +20,7 @@ import {
   ModalActions,
   ModalShell,
 } from "@/components/courses/lecturer-modals";
-import { getAcademicCourses, updateCourse } from "@/services/api";
+import { deleteCourse, getAcademicCourses, updateCourse } from "@/services/api";
 
 export interface LecturerCourseSummary {
   _id: string;
@@ -95,6 +96,7 @@ export default function LecturerCourseShell({
 }) {
   const params = useParams();
   const pathname = usePathname();
+  const router = useRouter();
   const courseId = params.id as string;
   const active = activeTabFromPath(pathname ?? "", courseId);
 
@@ -102,6 +104,8 @@ export default function LecturerCourseShell({
   const [academicCourses, setAcademicCourses] = useState<Array<{ _id: string; code: string; title: string }>>([]);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const initialProgId =
     initialCourse.programCourseId && typeof initialCourse.programCourseId === "object"
@@ -175,6 +179,20 @@ export default function LecturerCourseShell({
     }
   };
 
+  const handleDeleteModule = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    try {
+      await deleteCourse(courseId);
+      toast.success("Module deleted successfully");
+      router.push("/courses");
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { error?: string } } };
+      toast.error(axiosErr.response?.data?.error || "Failed to delete module");
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
@@ -188,14 +206,24 @@ export default function LecturerCourseShell({
               All modules
             </Link>
 
-            <button
-              type="button"
-              onClick={openEdit}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-primary/40 hover:text-primary"
-            >
-              <Pencil size={13} />
-              Edit module
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={openEdit}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-primary/40 hover:text-primary"
+              >
+                <Pencil size={13} />
+                Edit module
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+              >
+                <Trash2 size={13} />
+                Delete module
+              </button>
+            </div>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -224,7 +252,7 @@ export default function LecturerCourseShell({
           )}
 
           <nav
-            aria-label="Course sections"
+            aria-label="Module sections"
             className="-mx-1 mt-6 flex gap-2 overflow-x-auto border-t border-slate-100 px-1 pt-4 pb-1 [scrollbar-width:thin]"
           >
             {tabs.map((tab) => {
@@ -375,6 +403,39 @@ export default function LecturerCourseShell({
               loading={saving}
             />
           </form>
+        </ModalShell>
+      )}
+
+      {confirmDelete && (
+        <ModalShell onClose={() => !deleting && setConfirmDelete(false)}>
+          <h2 className="text-xl font-bold text-slate-800">Delete module</h2>
+          <p className="mt-2 text-sm text-slate-600">
+            Are you sure you want to delete{" "}
+            <span className="font-bold text-slate-800">
+              {course.code} — {course.title}
+            </span>
+            ? This will permanently remove all its topics, study materials,
+            quizzes, assignments, announcements, live schedules, and chat room
+            messages.
+          </p>
+          <div className="mt-6 flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => setConfirmDelete(false)}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void handleDeleteModule()}
+              className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+            >
+              {deleting ? "Deleting..." : "Delete module"}
+            </button>
+          </div>
         </ModalShell>
       )}
     </div>

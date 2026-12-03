@@ -43,7 +43,7 @@ export default function LecturerCourseLayout({
   if (!course) {
     return (
       <div className="flex flex-1 items-center justify-center p-10">
-        <p className="text-slate-500">Course not found.</p>
+        <p className="text-slate-500">Module not found.</p>
       </div>
     );
   }

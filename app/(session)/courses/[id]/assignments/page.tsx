@@ -264,7 +264,7 @@ export default function CourseAssignmentsPage() {
 
         {assignments.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-200 py-14 text-center text-sm text-slate-500">
-            No assignments yet for this course.
+            No assignments yet for this module.
           </div>
         ) : (
           <div className="space-y-3">

@@ -142,7 +142,7 @@ export default function StudentsMetricsPage() {
               Enrolled Students
             </h1>
             <p className="text-slate-500 mt-1">
-              Track student performance and activity across your courses ({pagination.total} students).
+              Track student performance and activity across your modules ({pagination.total} students).
             </p>
           </div>
 
@@ -166,7 +166,7 @@ export default function StudentsMetricsPage() {
               }}
               className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm focus:ring-2 focus:ring-emerald-500 outline-none"
             >
-              <option value="">All my courses</option>
+              <option value="">All my modules</option>
               {courses.map((c) => (
                 <option key={c._id} value={c._id}>
                   {c.code} — {c.title}

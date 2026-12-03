@@ -245,7 +245,7 @@ function LecturerMessagesContent() {
       return;
     }
     if (roomType === "course" && !selectedCourseId) {
-      toast.error("Select a course");
+      toast.error("Select a module");
       return;
     }
 
@@ -369,7 +369,7 @@ function LecturerMessagesContent() {
                   )}
                 </div>
                 <p className="text-xs text-slate-500">
-                  Course rooms & student direct threads
+                  Module rooms &amp; direct threads
                 </p>
               </div>
 
@@ -402,7 +402,7 @@ function LecturerMessagesContent() {
                 [
                   { id: "all", label: "All" },
                   { id: "unread", label: "Unread" },
-                  { id: "course", label: "Courses & Groups" },
+                  { id: "course", label: "Modules & Groups" },
                   { id: "direct", label: "Direct" },
                 ] as const
               ).map((tab) => (
@@ -434,7 +434,7 @@ function LecturerMessagesContent() {
                   No conversations match
                 </p>
                 <p className="mt-1 text-[11px] text-slate-400">
-                  Click New Room to message a course or student.
+                  Click New Room to message a module, student, or admin.
                 </p>
               </div>
             ) : (
@@ -529,8 +529,8 @@ function LecturerMessagesContent() {
                 Select or start a conversation
               </h2>
               <p className="mt-1 max-w-sm text-xs text-slate-500">
-                Create course-wide discussion rooms, project groups, or message
-                any active student directly with instant push alerts.
+                Create module discussion rooms, project groups, or message
+                any active student or administrator directly with instant push alerts.
               </p>
               <button
                 type="button"
@@ -580,7 +580,7 @@ function LecturerMessagesContent() {
                       </h2>
                       <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700">
                         {activeRoom.isCourseWide
-                          ? "Course Room"
+                          ? "Module Room"
                           : activeRoom.type === "group"
                             ? "Group"
                             : "Direct"}
@@ -849,7 +849,7 @@ function LecturerMessagesContent() {
               {activeRoom.courseId && (
                 <div className="rounded-xl border border-amber-200/70 bg-amber-50/50 p-3">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
-                    Linked Course
+                    Linked Module
                   </p>
                   <p className="mt-0.5 font-bold text-slate-900">
                     {activeRoom.courseId.code} — {activeRoom.courseId.title}
@@ -932,7 +932,7 @@ function LecturerMessagesContent() {
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
-                    { id: "course", label: "Course Room" },
+                    { id: "course", label: "Module Room" },
                     { id: "group", label: "Group" },
                     { id: "direct", label: "Direct (1-on-1)" },
                   ] as const
@@ -958,7 +958,7 @@ function LecturerMessagesContent() {
               {roomType === "course" ? (
                 <div>
                   <label className="mb-1.5 block text-xs font-bold uppercase text-slate-600">
-                    Course (All Active Students Included)
+                    Module (All Active Students Included)
                   </label>
                   <select
                     value={selectedCourseId}
@@ -1058,7 +1058,7 @@ function LecturerMessagesContent() {
                       onChange={(e) => setNewRoomName(e.target.value)}
                       placeholder={
                         roomType === "course"
-                          ? "Defaults to Course Code — Title Room"
+                          ? "Defaults to Module Code — Title Room"
                           : "e.g. Research Seminar Group"
                       }
                       className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-primary"
