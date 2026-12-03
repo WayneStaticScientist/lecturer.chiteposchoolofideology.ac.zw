@@ -67,14 +67,18 @@ interface ChatMessageItem {
   createdAt: string;
 }
 
+interface ContactPerson {
+  _id: string;
+  name: string;
+  email: string;
+  nationalId?: string;
+  role?: string;
+}
+
 interface ContactsPayload {
   courses: { _id: string; code: string; title: string }[];
-  students: {
-    _id: string;
-    name: string;
-    email: string;
-    nationalId?: string;
-  }[];
+  students: ContactPerson[];
+  admins: ContactPerson[];
 }
 
 function formatDayLabel(iso: string) {
@@ -140,7 +144,9 @@ function LecturerMessagesContent() {
   const [contacts, setContacts] = useState<ContactsPayload>({
     courses: [],
     students: [],
+    admins: [],
   });
+  const [contactTab, setContactTab] = useState<"all" | "students" | "admins">("all");
   const [roomType, setRoomType] = useState<"course" | "group" | "direct">(
     "course",
   );
@@ -208,7 +214,14 @@ function LecturerMessagesContent() {
       const res = await getChatContacts();
       setContacts({
         courses: res.courses ?? [],
-        students: res.students ?? [],
+        students: (res.students ?? []).map((s: { _id: string; name: string; email: string; nationalId?: string }) => ({
+          ...s,
+          role: "student",
+        })),
+        admins: (res.admins ?? []).map((a: { _id: string; name: string; email: string }) => ({
+          ...a,
+          role: "admin",
+        })),
       });
       if (res.courses?.length && !selectedCourseId) {
         setSelectedCourseId(res.courses[0]._id);
@@ -318,14 +331,20 @@ function LecturerMessagesContent() {
 
   const filteredModalStudents = useMemo(() => {
     const q = studentFilter.trim().toLowerCase();
-    if (!q) return contacts.students;
-    return contacts.students.filter(
+    const list =
+      contactTab === "students"
+        ? contacts.students
+        : contactTab === "admins"
+          ? contacts.admins
+          : [...contacts.students, ...contacts.admins];
+    if (!q) return list;
+    return list.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         s.email.toLowerCase().includes(q) ||
         (s.nationalId ?? "").toLowerCase().includes(q),
     );
-  }, [contacts.students, studentFilter]);
+  }, [contacts.students, contacts.admins, contactTab, studentFilter]);
 
   return (
     <div className="flex h-full min-h-0 flex-1 bg-slate-100/70 p-3 sm:p-5 lg:p-6">
@@ -896,8 +915,8 @@ function LecturerMessagesContent() {
                   Create Chat Room
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Connect with an entire course, study group, or individual
-                  student.
+                  Connect with an entire module, study group, student, or
+                  administrator.
                 </p>
               </div>
               <button
@@ -915,7 +934,7 @@ function LecturerMessagesContent() {
                   [
                     { id: "course", label: "Course Room" },
                     { id: "group", label: "Group" },
-                    { id: "direct", label: "1-on-1 Student" },
+                    { id: "direct", label: "Direct (1-on-1)" },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -955,11 +974,33 @@ function LecturerMessagesContent() {
                 </div>
               ) : (
                 <div className="space-y-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: "all", label: "All" },
+                        { id: "students", label: `Students (${contacts.students.length})` },
+                        { id: "admins", label: `Admins (${contacts.admins.length})` },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setContactTab(t.id)}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                          contactTab === t.id
+                            ? "bg-slate-800 text-white"
+                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
                   <input
                     type="text"
                     value={studentFilter}
                     onChange={(e) => setStudentFilter(e.target.value)}
-                    placeholder="Search active students..."
+                    placeholder="Search students or admins..."
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs outline-none focus:border-primary"
                   />
                   <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2">
@@ -974,7 +1015,7 @@ function LecturerMessagesContent() {
                               : "hover:bg-slate-50"
                           }`}
                         >
-                          <div className="flex items-center gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
                             <input
                               type={roomType === "direct" ? "radio" : "checkbox"}
                               checked={checked}
@@ -990,9 +1031,14 @@ function LecturerMessagesContent() {
                                 }
                               }}
                             />
-                            <span>{st.name}</span>
+                            <span className="truncate">{st.name}</span>
+                            {st.role && (
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-500">
+                                {st.role}
+                              </span>
+                            )}
                           </div>
-                          <span className="text-slate-400">{st.email}</span>
+                          <span className="ml-2 truncate text-slate-400">{st.email}</span>
                         </label>
                       );
                     })}
