@@ -173,12 +173,22 @@ export default function LecturerSideBar({
         className="pointer-events-none absolute inset-y-0 right-0 w-px bg-gradient-to-b from-transparent via-emerald-500/25 to-transparent"
       />
 
-      <div className="relative flex h-[4.75rem] shrink-0 items-center justify-between border-b border-emerald-800/50 px-4">
+      <div
+        className={`relative flex h-[4.75rem] shrink-0 items-center border-b border-emerald-800/50 ${
+          isSidebarExpanded ? "justify-between px-4" : "justify-center px-2"
+        }`}
+      >
         <div
-          className={`flex min-w-0 items-center overflow-hidden ${isSidebarExpanded ? "gap-3" : "w-full justify-center"}`}
+          className={`flex min-w-0 items-center ${isSidebarExpanded ? "gap-3 overflow-hidden" : "justify-center"}`}
         >
-          <div className="relative flex shrink-0 rounded-2xl bg-white p-2 shadow-lg shadow-emerald-500/25 ring-1 ring-emerald-400/30">
-            <Image alt="Chitepo logo" height={28} src="/apple-touch-icon.png" width={28} />
+          <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-lg shadow-emerald-500/25 ring-1 ring-emerald-400/30">
+            <Image
+              alt="Chitepo logo"
+              className="h-7 w-7 shrink-0 object-contain"
+              height={28}
+              src="/apple-touch-icon.png"
+              width={28}
+            />
           </div>
           {isSidebarExpanded && (
             <div className="min-w-0">
@@ -199,15 +209,17 @@ export default function LecturerSideBar({
         >
           <X size={22} />
         </button>
-        <button
-          type="button"
-          className="hidden rounded-lg p-1.5 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white lg:inline-flex"
-          onClick={() => setIsSidebarExpanded(!isSidebarExpanded)}
-          aria-label={isSidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
-          title={isSidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
-        >
-          {isSidebarExpanded ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
-        </button>
+        {isSidebarExpanded && (
+          <button
+            type="button"
+            className="hidden shrink-0 rounded-lg p-1.5 text-emerald-300 transition-colors hover:bg-emerald-900/60 hover:text-white lg:inline-flex"
+            onClick={() => setIsSidebarExpanded(false)}
+            aria-label="Collapse sidebar"
+            title="Collapse sidebar"
+          >
+            <ChevronLeft size={18} />
+          </button>
+        )}
       </div>
 
       <nav className="relative flex flex-1 flex-col overflow-y-auto overflow-x-hidden px-3 py-5">
