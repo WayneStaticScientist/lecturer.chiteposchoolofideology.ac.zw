@@ -86,6 +86,11 @@ export const getLecturerPerformanceAnalytics = async (params?: {
   return response.data;
 };
 
+export const getAcademicCourses = async () => {
+  const response = await api.get('/academic-courses');
+  return response.data;
+};
+
 export const getLecturerCourses = async () => {
   const response = await api.get('/courses/');
   return response.data;
@@ -98,7 +103,16 @@ export const deleteQuiz = async (quizId: string) => {
 
 export const updateCourse = async (
   courseId: string,
-  data: { title?: string; code?: string; description?: string; credits?: number },
+  data: {
+    title?: string;
+    code?: string;
+    description?: string;
+    credits?: number;
+    programCourseId?: string | null;
+    weight?: number;
+    attendanceWeight?: number;
+    requireAllQuizzes?: boolean;
+  },
 ) => {
   const response = await api.patch(`/courses/${courseId}`, data);
   return response.data;

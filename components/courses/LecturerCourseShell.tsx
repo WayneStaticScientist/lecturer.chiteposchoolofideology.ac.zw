@@ -19,7 +19,7 @@ import {
   ModalActions,
   ModalShell,
 } from "@/components/courses/lecturer-modals";
-import { updateCourse } from "@/services/api";
+import { getAcademicCourses, updateCourse } from "@/services/api";
 
 export interface LecturerCourseSummary {
   _id: string;
@@ -27,6 +27,10 @@ export interface LecturerCourseSummary {
   title: string;
   description?: string;
   credits?: number;
+  programCourseId?: { _id: string; code: string; title: string } | string | null;
+  weight?: number;
+  attendanceWeight?: number;
+  requireAllQuizzes?: boolean;
 }
 
 const tabs = [
@@ -95,25 +99,50 @@ export default function LecturerCourseShell({
   const active = activeTabFromPath(pathname ?? "", courseId);
 
   const [course, setCourse] = useState<LecturerCourseSummary>(initialCourse);
+  const [academicCourses, setAcademicCourses] = useState<Array<{ _id: string; code: string; title: string }>>([]);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const initialProgId =
+    initialCourse.programCourseId && typeof initialCourse.programCourseId === "object"
+      ? initialCourse.programCourseId._id
+      : initialCourse.programCourseId ?? "";
+
   const [form, setForm] = useState({
     code: initialCourse.code,
     title: initialCourse.title,
     description: initialCourse.description ?? "",
     credits: String(initialCourse.credits ?? 3),
+    programCourseId: initialProgId,
+    weight: String(initialCourse.weight ?? 1),
+    attendanceWeight: String(initialCourse.attendanceWeight ?? 0),
+    requireAllQuizzes: initialCourse.requireAllQuizzes !== false,
   });
 
   useEffect(() => {
     setCourse(initialCourse);
   }, [initialCourse]);
 
+  useEffect(() => {
+    void getAcademicCourses()
+      .then((res) => setAcademicCourses(res.courses ?? []))
+      .catch(() => setAcademicCourses([]));
+  }, []);
+
   const openEdit = () => {
+    const progId =
+      course.programCourseId && typeof course.programCourseId === "object"
+        ? course.programCourseId._id
+        : course.programCourseId ?? "";
     setForm({
       code: course.code,
       title: course.title,
       description: course.description ?? "",
       credits: String(course.credits ?? 3),
+      programCourseId: progId,
+      weight: String(course.weight ?? 1),
+      attendanceWeight: String(course.attendanceWeight ?? 0),
+      requireAllQuizzes: course.requireAllQuizzes !== false,
     });
     setEditing(true);
   };
@@ -128,15 +157,19 @@ export default function LecturerCourseShell({
         title: form.title.trim(),
         description: form.description.trim(),
         credits: Math.max(1, Number(form.credits) || 3),
+        programCourseId: form.programCourseId || null,
+        weight: Math.max(0, Number(form.weight) || 1),
+        attendanceWeight: Math.min(100, Math.max(0, Number(form.attendanceWeight) || 0)),
+        requireAllQuizzes: form.requireAllQuizzes,
       });
       if (res.course) {
         setCourse(res.course);
       }
-      toast.success("Course updated");
+      toast.success("Module updated");
       setEditing(false);
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { error?: string } } };
-      toast.error(axiosErr.response?.data?.error || "Failed to update course");
+      toast.error(axiosErr.response?.data?.error || "Failed to update module");
     } finally {
       setSaving(false);
     }
@@ -152,7 +185,7 @@ export default function LecturerCourseShell({
               className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-primary"
             >
               <ArrowLeft size={16} />
-              All courses
+              All modules
             </Link>
 
             <button
@@ -161,13 +194,26 @@ export default function LecturerCourseShell({
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-primary/40 hover:text-primary"
             >
               <Pencil size={13} />
-              Edit course
+              Edit module
             </button>
           </div>
 
-          <span className="mt-4 inline-flex rounded-md bg-primary/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-primary">
-            {course.code}
-          </span>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="inline-flex rounded-md bg-primary/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-primary">
+              {course.code}
+            </span>
+            <span className="inline-flex rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700">
+              Weight #{course.weight ?? 1}
+            </span>
+            <span className="inline-flex rounded-md bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-800">
+              Resources {course.attendanceWeight ?? 0}%
+            </span>
+            {course.programCourseId && typeof course.programCourseId === "object" && (
+              <span className="inline-flex rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                Course: {course.programCourseId.code} — {course.programCourseId.title}
+              </span>
+            )}
+          </div>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-800 lg:text-3xl">
             {course.title}
           </h1>
@@ -209,22 +255,57 @@ export default function LecturerCourseShell({
 
       {editing && (
         <ModalShell onClose={() => !saving && setEditing(false)}>
-          <h2 className="text-xl font-bold text-slate-800">Edit course</h2>
+          <h2 className="text-xl font-bold text-slate-800">Edit module</h2>
           <form onSubmit={handleSave} className="mt-5 space-y-4">
-            <div>
-              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Course code
-              </label>
-              <input
-                required
-                value={form.code}
-                onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
-                className={inputClass}
-              />
+            {academicCourses.length > 0 && (
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                  Attached course
+                </label>
+                <select
+                  value={form.programCourseId}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, programCourseId: e.target.value }))
+                  }
+                  className={inputClass}
+                >
+                  <option value="">Unassigned</option>
+                  {academicCourses.map((ac) => (
+                    <option key={ac._id} value={ac._id}>
+                      {ac.code} — {ac.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                  Module code
+                </label>
+                <input
+                  required
+                  value={form.code}
+                  onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                  Weight (order)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.weight}
+                  onChange={(e) => setForm((f) => ({ ...f, weight: e.target.value }))}
+                  className={inputClass}
+                />
+              </div>
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Course title
+                Module title
               </label>
               <input
                 required
@@ -246,20 +327,48 @@ export default function LecturerCourseShell({
                 className={`${inputClass} resize-none`}
               />
             </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Credits
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={form.credits}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, credits: e.target.value }))
-                }
-                className={inputClass}
-              />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                  Resources progress (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={form.attendanceWeight}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, attendanceWeight: e.target.value }))
+                  }
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                  Credits
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={form.credits}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, credits: e.target.value }))
+                  }
+                  className={inputClass}
+                />
+              </div>
             </div>
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={form.requireAllQuizzes}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, requireAllQuizzes: e.target.checked }))
+                }
+                className="h-4 w-4 accent-primary"
+              />
+              Require all quizzes completed to unlock next module
+            </label>
             <ModalActions
               onCancel={() => setEditing(false)}
               submitLabel="Save changes"

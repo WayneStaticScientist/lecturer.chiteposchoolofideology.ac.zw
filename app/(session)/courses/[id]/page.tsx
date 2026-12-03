@@ -176,7 +176,7 @@ export default function CourseTopicsPage() {
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-xl font-bold text-slate-800">Course topics</h2>
+            <h2 className="text-xl font-bold text-slate-800">Module topics</h2>
             <p className="mt-1 text-sm text-slate-500">
               Open a topic to manage materials, quizzes, and view student
               submissions.

@@ -128,7 +128,7 @@ export default function LecturerSideBar({
 
   const navItems: NavItem[] = [
     { icon: Home, label: "Dashboard", path: "/" },
-    { icon: BookOpen, label: "Courses", path: "/courses" },
+    { icon: BookOpen, label: "Modules", path: "/courses" },
     { icon: Users, label: "Students", path: "/students" },
     { icon: BarChart3, label: "Performance", path: "/performance" },
     { icon: Calendar, label: "Schedules", path: "/schedules" },
